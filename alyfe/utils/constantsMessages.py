@@ -58,3 +58,11 @@ class UserErrorConst:
     USER_INACTIVE = "User is inactive"
     INVALID_USER_CONST = "Invalid user."
     USER_ALREADY_DELETED="User already deleted."
+
+
+class SocialConst:
+    INVITATION_ALREADY_SENT= "invitation already sent"
+    INVITATION_SENT = "invitation sent"
+    FAMILY_MEMBERS_NOT_FOUND= "members not found"
+    MEMBER_NOT_FOUND= "member not found"
+    MEMBERS_FETCHED= "member fetched"

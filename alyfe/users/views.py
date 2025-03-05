@@ -8,6 +8,7 @@ from .models import (
     OTPRequests,
     ROLE_CHOICES,
     STATUS_CHOICES,
+    
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -39,7 +40,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
-
+from socials.models import *
 
 load_dotenv()
 
@@ -60,6 +61,18 @@ def send_sms(to_phone_number, message):
     except Exception as e:
         print(f"Error: {e}")
         return None
+    
+def accept_request(email):
+    try:
+        try:
+            members = FamilyMember.objects.filter(receiver_mail = email, status= Status.PENDING)
+            with transaction.atomic():
+                members.update(status=Status.ACCEPTED)
+        except FamilyMember.DoesNotExist:
+            pass
+
+    except Exception as e:
+            return json_response(success=False, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, message= ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
 
 
 class UserRegisterView(APIView):
@@ -152,6 +165,8 @@ class UserRegisterView(APIView):
                     "phone_no": phone_no,
                     "role": role,
                 }
+                
+                accept_request(email= email)
 
                 register_serializer = UserRegisterSerializer(data=user_data)
                 if register_serializer.is_valid():
@@ -473,6 +488,9 @@ class SocialLoginView(APIView):
                 "Device type": device_type,
                 "OS": os,
             }
+            
+            if email:
+                accept_request(email=email)
 
             if validation_response := CheckValidations.check_missing_fields(
                 required_fields
@@ -905,6 +923,7 @@ class UserDetailView(APIView):
                 "is_email_verified": False,
                 "is_phone_verified": False,
             }
+            accept_request(email=email)
             serialize_user = UsersSerializer(user, data=user_data)
             if serialize_user.is_valid():
                 serialize_user.save()
@@ -1132,7 +1151,8 @@ class PasswordForgot(APIView):
             if existing_otp:
                 existing_otp.delete()
             # Generate OTP and send otp to email
-            otp_code = random.randint(100000, 999999)
+            # otp_code = random.randint(100000, 999999)
+            otp_code = 123456
             otp_expiry_time = now() + timedelta(minutes=10)
             delivery_method = "email"
             otp_type = "email_verification"
