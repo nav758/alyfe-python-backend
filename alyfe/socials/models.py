@@ -61,7 +61,7 @@ class Messages(common_model):
     event_type = models.CharField(choices=EventType.choices)
     media_url = models.JSONField(null=True, blank=True)
     scheduled_date_time = models.DateTimeField()
-    on_date = models.BooleanField(default=False)
+    on_date = models.BooleanField(default=True)
     upon_passing = models.BooleanField(default=False)
 
     class Meta:

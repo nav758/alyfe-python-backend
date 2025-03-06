@@ -21,7 +21,7 @@ from .serializers import (
 import jwt
 import requests
 from django.conf import settings
-from alyfe.authenticate import APIKeyAuthentication, TokenAuthentication
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from utils.utilities import json_response, CheckValidations, get_tokens
 from django.contrib.auth import authenticate
@@ -110,7 +110,6 @@ class UserRegisterView(APIView):
                     "Country code": country_code,
                     "Profile pic": profile_pic_url,
                     "role": role,
-                    "Device token": device_token,
                     "Device id": device_id,
                     "Device type": device_type,
                     "OS": os,
@@ -174,8 +173,8 @@ class UserRegisterView(APIView):
                     "phone_no": phone_no,
                     "country_code": country_code,
                     "role": role,
-                    "country_code": country_code,
                 }
+                print("User Data : ", user_data)
 
                 accept_request(email=email)
 
@@ -251,6 +250,7 @@ class UserRegisterView(APIView):
                         "id": user.id,
                         "fullname": user.fullname,
                         "phone_no": user.phone_no,
+                        "country_code": user.country_code,
                         "profile_pic_url": user.profile_pic_url,
                         "email": user.email,
                         "is_email_verified": user.is_email_verified,
@@ -288,7 +288,7 @@ class UserRegisterView(APIView):
 
 
 class UserLoginView(APIView):
-
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         try:
             with transaction.atomic():
@@ -303,7 +303,6 @@ class UserLoginView(APIView):
                 required_fields = {
                     "Email": email,
                     "Password": password,
-                    "Device token": device_token,
                     "Device id": device_id,
                     "Device type": device_type,
                     "OS": os,
@@ -444,6 +443,7 @@ class UserLoginView(APIView):
                     "id": user.id,
                     "fullname": user.fullname,
                     "phone_no": user.phone_no,
+                    "country_code": user.country_code,
                     "profile_pic_url": user.profile_pic_url,
                     "email": user.email,
                     "is_email_verified": user.is_email_verified,
@@ -474,7 +474,7 @@ class UserLoginView(APIView):
 
 
 class SocialLoginView(APIView):
-
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         try:
             data = request.data
@@ -495,7 +495,6 @@ class SocialLoginView(APIView):
             required_fields = {
                 "Social signup type": social_signup_type,
                 "Social signup id": social_signup_id,
-                "Device token": device_token,
                 "Device id": device_id,
                 "Device type": device_type,
                 "OS": os,
@@ -588,6 +587,7 @@ class SocialLoginView(APIView):
                     "id": user_data.id,
                     "fullname": user_data.fullname,
                     "phone_no": user_data.phone_no,
+                    "country_code": user_data.country_code,
                     "profile_pic_url": user_data.profile_pic_url,
                     "email": user_data.email,
                     "is_email_verified": user_data.is_email_verified,
@@ -618,6 +618,7 @@ class SocialLoginView(APIView):
 
 
 class MobileLoginView(APIView):
+    authentication_classes =  [APIKeyAuthentication]
     def post(self, request):
         try:
             data = request.data
@@ -643,8 +644,9 @@ class MobileLoginView(APIView):
                 )
 
             user = User.objects.filter(
-                phone_no=phone_no, country_code=country_code
+                phone_no=phone_no
             ).first()
+            
             if not user:
                 return json_response(
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -701,10 +703,10 @@ class MobileLoginView(APIView):
 
 
 class OTPVerificationForMobileLoginView(APIView):
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         data = request.data
         otp = data.get("otp")
-        otp_type = data.get("otp_type")
         device_id = data.get("device_id")
         device_type = data.get("device_type")
         device_token = data.get("device_token")
@@ -799,6 +801,7 @@ class OTPVerificationForMobileLoginView(APIView):
                 "id": user.id,
                 "fullname": user.fullname,
                 "phone_no": user.phone_no,
+                "country_code": user.country_code,
                 "profile_pic_url": user.profile_pic_url,
                 "email": user.email,
                 "is_email_verified": user.is_email_verified,

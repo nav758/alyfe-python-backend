@@ -4,7 +4,7 @@ from rest_framework import status
 from utils.utilities import CheckValidations, json_response
 from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
 from django.core.mail import send_mail
-from alyfe.authenticate import APIKeyAuthentication, TokenAuthentication
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
 from .models import *
 from .serializers import *
 from django.db import transaction
