@@ -107,7 +107,7 @@ class DELIVERY_METHOD(models.TextChoices):
 class OTPRequests(common_model):
     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column="user_id")
     otp_type = models.CharField(max_length=255)
-    otp = models.CharField(max_length=6, unique=True)
+    otp = models.CharField(max_length=6)
     delivery_method = models.CharField(choices=DELIVERY_METHOD, default="email")
     expires_at = models.DateTimeField()
     is_used = models.BooleanField(default=False)

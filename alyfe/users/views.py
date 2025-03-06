@@ -855,7 +855,7 @@ class GenerateOTPView(APIView):
         else:
             user = User.objects.filter(phone_no=phone_no).first()
             delivery_method = "sms"
-
+        print("User : ", user)
         if not user:
             return json_response(
                 status_code=status.HTTP_404_NOT_FOUND,
