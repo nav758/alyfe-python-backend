@@ -1,0 +1,1687 @@
+# from datetime import timezone
+from rest_framework import status
+from rest_framework.views import APIView
+from .models import (
+    User,
+    UserDevice,
+    Sessions,
+    OTPRequests,
+    ROLE_CHOICES,
+    STATUS_CHOICES,
+)
+from .serializers import (
+    UserRegisterSerializer,
+    UserLoginSerializer,
+    UsersSerializer,
+    UserDeviceSerializer,
+    SessionSerializer,
+    OTPSerializer,
+)
+
+import jwt
+import requests
+from django.conf import settings
+from alyfe.authenticate import APIKeyAuthentication, TokenAuthentication
+from rest_framework.exceptions import AuthenticationFailed
+from utils.utilities import json_response, CheckValidations, get_tokens
+from django.contrib.auth import authenticate
+from rest_framework_simplejwt.tokens import RefreshToken
+from utils.constantsMessages import ErrorConst, UserErrorConst
+from django.shortcuts import get_object_or_404
+from django.contrib.auth.hashers import make_password, check_password
+from django.utils.timezone import now, timedelta
+from django.core.mail import send_mail
+import random
+from dotenv import load_dotenv
+import os
+from twilio.rest import Client
+from django.db import transaction
+from django.utils import timezone
+from rest_framework_simplejwt.tokens import AccessToken
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
+from socials.models import *
+
+load_dotenv()
+
+
+def send_sms(to_phone_number, message):
+    account_sid = os.getenv("TWILIO_ACCOUNT_SID")
+    auth_token = os.getenv("TWILIO_AUTH_TOKEN")
+    from_phone_number = +18285481142
+
+    # Initialize Twilio Client
+    client = Client(account_sid, auth_token)
+
+    try:
+        message = client.messages.create(
+            body=message, from_=from_phone_number, to=to_phone_number
+        )
+        return message.sid  # Return message SID for confirmation
+    except Exception as e:
+        print(f"Error: {e}")
+        return None
+
+
+def accept_request(email):
+    try:
+        try:
+            members = FamilyMember.objects.filter(
+                receiver_mail=email, status=Status.PENDING
+            )
+            with transaction.atomic():
+                members.update(status=Status.ACCEPTED)
+        except FamilyMember.DoesNotExist:
+            pass
+
+    except Exception as e:
+        return json_response(
+            success=False,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message=ErrorConst.SOMETHING_WENT_WRONG,
+            error=str(e),
+        )
+
+
+class UserRegisterView(APIView):
+    authentication_classes = [APIKeyAuthentication]
+
+    def post(self, request):
+        try:
+
+            with transaction.atomic():
+                data = request.data
+                email = data.get("email", None)
+                password = data.get("password", None)
+                fullname = data.get("fullname", None)
+                phone_no = data.get("phone_no", None)
+                country_code = data.get("country_code", None)
+                profile_pic_url = data.get("profile_pic_url", None)
+                role = data.get("role", ROLE_CHOICES.USER)
+                device_token = data.get("device_token", None)
+                device_id = data.get("device_id", None)
+                device_type = data.get("device_type", None)
+                os = data.get("os", None)
+
+                required_fields = {
+                    "Email": email,
+                    "Password": password,
+                    "Fullname": fullname,
+                    "Phone number": phone_no,
+                    "Country code": country_code,
+                    "Profile pic": profile_pic_url,
+                    "role": role,
+                    "Device token": device_token,
+                    "Device id": device_id,
+                    "Device type": device_type,
+                    "OS": os,
+                }
+
+                if validation_response := CheckValidations.check_missing_fields(
+                    required_fields=required_fields
+                ):
+                    return validation_response
+
+                if not CheckValidations.validate_email(email):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_EMAIL,
+                        error=ErrorConst.INVALID_EMAIL,
+                    )
+
+                if not CheckValidations.validate_password(password):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_PASSWORD,
+                        error=ErrorConst.INVALID_PASSWORD,
+                    )
+
+                if not CheckValidations.validate_role(role):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_ROLE,
+                        error=ErrorConst.INVALID_ROLE,
+                    )
+
+                if User.objects.filter(email=email).exists():
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=UserErrorConst.USER_ALREADY_EXIST,
+                        error=UserErrorConst.USER_ALREADY_EXIST,
+                    )
+
+                if not CheckValidations.validate_phone(phone_no):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="Invalid phone number",
+                        error="Invalid phone number",
+                    )
+
+                user_data = {
+                    "fullname": fullname,
+                    "email": email,
+                    "password": password,
+                    "profile_pic_url": profile_pic_url,
+                    "phone_no": phone_no,
+                    "country_code": country_code,
+                    "role": role,
+                    "country_code": country_code,
+                }
+
+                accept_request(email=email)
+
+                register_serializer = UserRegisterSerializer(data=user_data)
+                if register_serializer.is_valid():
+                    user = register_serializer.save()
+                    tokens = get_tokens(user)
+
+                    try:
+                        UserDevice.objects.filter(device_id=device_id).delete()
+                    except Exception as e:
+                        return json_response(
+                            success=False,
+                            message="Device not deleted properly",
+                            error=str(e),
+                            result={},
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                    serialize_device_data = {
+                        "user_id": user.id,
+                        "device_token": device_token,
+                        "device_id": device_id,
+                        "device_type": device_type,
+                        "os": os,
+                    }
+                    user_device_serializer = UserDeviceSerializer(
+                        data=serialize_device_data
+                    )
+                    if user_device_serializer.is_valid():
+                        user_device_serializer.save()
+                    else:
+                        return json_response(
+                            success=False,
+                            message="Device not valid",
+                            error=user_device_serializer.errors,
+                            result={},
+                            status_code=status.HTTP_401_UNAUTHORIZED,
+                        )
+
+                    try:
+                        Sessions.objects.filter(
+                            user_device_id=user_device_serializer.data["id"]
+                        ).delete()
+                    except Exception as e:
+                        return json_response(
+                            success=False,
+                            message="Sessions not deleted properly",
+                            error=str(e),
+                            result={},
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                    serialize_session_data = {
+                        "user_id": user.id,
+                        "access_token": tokens.get("access_token"),
+                        "refresh_token": tokens.get("refresh_token"),
+                        "user_device_id": user_device_serializer.data.get("id"),
+                    }
+                    session_serializer = SessionSerializer(data=serialize_session_data)
+                    if session_serializer.is_valid():
+                        session_serializer.save()
+                    else:
+                        return json_response(
+                            success=False,
+                            message="Session not valid",
+                            error=session_serializer.errors,
+                            result={},
+                            status_code=status.HTTP_401_UNAUTHORIZED,
+                        )
+
+                    response_data = {
+                        "id": user.id,
+                        "fullname": user.fullname,
+                        "phone_no": user.phone_no,
+                        "profile_pic_url": user.profile_pic_url,
+                        "email": user.email,
+                        "is_email_verified": user.is_email_verified,
+                        "is_phone_verified": user.is_phone_verified,
+                        "status": user.status,
+                        "user_type": user.role,
+                        "createdAt": user.created_at,
+                        "updatedAt": user.updated_at,
+                        "deletedAt": user.deleted_at,
+                        "token": tokens,
+                    }
+
+                    return json_response(
+                        status_code=status.HTTP_201_CREATED,
+                        result=response_data,
+                        message="User registered successfully",
+                        success=True,
+                    )
+
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result=register_serializer.errors,
+                    message="Invalid data",
+                )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class UserLoginView(APIView):
+
+    def post(self, request):
+        try:
+            with transaction.atomic():
+                data = request.data
+                email = data.get("email", None)
+                password = data.get("password", None)
+                device_token = data.get("device_token", None)
+                device_id = data.get("device_id", None)
+                device_type = data.get("device_type", None)
+                os = data.get("os", None)
+
+                required_fields = {
+                    "Email": email,
+                    "Password": password,
+                    "Device token": device_token,
+                    "Device id": device_id,
+                    "Device type": device_type,
+                    "OS": os,
+                }
+
+                if validation_response := CheckValidations.check_missing_fields(
+                    required_fields=required_fields
+                ):
+                    return validation_response
+
+                if not CheckValidations.validate_email(email):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_EMAIL,
+                        error=ErrorConst.INVALID_EMAIL,
+                    )
+
+                if not CheckValidations.validate_password(password):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_PASSWORD,
+                        error=ErrorConst.INVALID_PASSWORD,
+                    )
+
+                try:
+                    user = User.objects.get(email=email)
+                except User.DoesNotExist as e:
+                    return json_response(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        success=False,
+                        result={},
+                        message=UserErrorConst.INVALID_USER_CONST,
+                        error=str(e),
+                    )
+
+                user = authenticate(email=email, password=password)
+                if not user:
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.INVALID_CREDENTIALS,
+                        error=ErrorConst.INVALID_CREDENTIALS,
+                    )
+
+                if user.status != STATUS_CHOICES.ACTIVE:
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=UserErrorConst.USER_INACTIVE,
+                        error=UserErrorConst.USER_INACTIVE,
+                    )
+
+                tokens = get_tokens(user)
+
+                try:
+                    device_data = {
+                        "user_id": user.id,
+                        "device_token": device_token,
+                        "device_id": device_id,
+                        "device_type": device_type,
+                        "os": os,
+                    }
+
+                    existing_device = UserDevice.objects.filter(
+                        user_id=user.id, device_id=device_id
+                    ).first()
+
+                    if existing_device:
+                        existing_device.device_token = device_token
+                        existing_device.device_type = device_type
+                        existing_device.os = os
+                        existing_device.save()
+                        user_device_serializer = None
+                    else:
+                        user_device_serializer = UserDeviceSerializer(data=device_data)
+
+                        if not user_device_serializer.is_valid():
+                            return json_response(
+                                success=False,
+                                message="Invalid device data",
+                                error=user_device_serializer.errors,
+                                result={},
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                            )
+
+                        user_device_serializer.save()
+
+                        existing_session = Sessions.objects.filter(
+                            user_id=user.id,
+                            user_device_id=user_device_serializer.data.get("id"),
+                        ).first()
+                        if existing_session:
+                            # Update the existing session with new tokens
+                            existing_session.access_token = tokens.get("access_token")
+                            existing_session.refresh_token = tokens.get("refresh_token")
+                            # existing_session.last_login = timezone.now()
+                            existing_session.save()
+                        else:
+                            # Create a new session if not found
+                            serialize_session_data = {
+                                "user_id": user.id,
+                                "access_token": tokens.get("access_token"),
+                                "refresh_token": tokens.get("refresh_token"),
+                                "user_device_id": (
+                                    user_device_serializer.data.get("id")
+                                    if user_device_serializer
+                                    else existing_device.id
+                                ),
+                            }
+                            session_serializer = SessionSerializer(
+                                data=serialize_session_data
+                            )
+                            if session_serializer.is_valid():
+                                session_serializer.save()
+                            else:
+                                return json_response(
+                                    success=False,
+                                    message="Session not valid",
+                                    error=session_serializer.errors,
+                                    result={},
+                                    status_code=status.HTTP_401_UNAUTHORIZED,
+                                )
+                except Exception as e:
+                    return json_response(
+                        success=False,
+                        message="Error processing device data",
+                        error=str(e),
+                        result={},
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    )
+                response_data = {
+                    "id": user.id,
+                    "fullname": user.fullname,
+                    "phone_no": user.phone_no,
+                    "profile_pic_url": user.profile_pic_url,
+                    "email": user.email,
+                    "is_email_verified": user.is_email_verified,
+                    "is_phone_verified": user.is_phone_verified,
+                    "status": user.status,
+                    "user_type": user.role,
+                    "createdAt": user.created_at,
+                    "updatedAt": user.updated_at,
+                    "deletedAt": user.deleted_at,
+                    "token": tokens,
+                }
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    result=response_data,
+                    success=True,
+                    message="Login successful",
+                    error="",
+                )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class SocialLoginView(APIView):
+
+    def post(self, request):
+        try:
+            data = request.data
+            email = data.get("email")
+            fullname = data.get("fullname")
+            phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
+            profile_pic_url = data.get("profile_pic_url")
+            role = data.get("role", "USER")
+            device_token = data.get("device_token")
+            device_id = data.get("device_id")
+            device_type = data.get("device_type")
+            os = data.get("os")
+            social_signup_type = data.get("social_signup_type")
+            social_signup_id = data.get("social_signup_id")
+
+            # Required fields validation
+            required_fields = {
+                "Social signup type": social_signup_type,
+                "Social signup id": social_signup_id,
+                "Device token": device_token,
+                "Device id": device_id,
+                "Device type": device_type,
+                "OS": os,
+            }
+
+            if email:
+                accept_request(email=email)
+
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields
+            ):
+                return validation_response
+
+            with transaction.atomic():
+                if email:
+                    user_data = User.objects.filter(email=email).first()
+                    user_data.social_signup_type = social_signup_type
+                    user_data.social_signup_id = social_signup_id
+                    user_data.save()
+
+                else:
+                    user_data = User.objects.filter(
+                        social_signup_type=social_signup_type,
+                        social_signup_id=social_signup_id,
+                    ).first()
+
+                if user_data:
+                    tokens = get_tokens(user_data)
+                    user_data.last_login = timezone.now()
+                    user_data.save()
+                else:
+                    user_data, created = User.objects.get_or_create(
+                        social_signup_type=social_signup_type,
+                        social_signup_id=social_signup_id,
+                        defaults={
+                            "email": email,
+                            "fullname": fullname,
+                            "profile_pic_url": profile_pic_url,
+                            "phone_no": phone_no,
+                            "country_code": country_code,
+                            "role": role,
+                            "last_login": timezone.now(),
+                        },
+                    )
+                    tokens = get_tokens(user_data)
+
+                # Store or update device data
+                device_data, _ = UserDevice.objects.update_or_create(
+                    user_id=user_data,
+                    device_id=device_id,
+                    defaults={
+                        "device_token": device_token,
+                        "device_type": device_type,
+                        "os": os,
+                    },
+                )
+
+                # Store or update session data
+                existing_session = Sessions.objects.filter(
+                    user_id=user_data,
+                    user_device_id=device_data.id,
+                ).first()
+
+                if existing_session:
+                    existing_session.access_token = tokens["access_token"]
+                    existing_session.refresh_token = tokens["refresh_token"]
+                    existing_session.save()
+                else:
+                    session_serializer = SessionSerializer(
+                        data={
+                            "user_id": user_data.id,
+                            "access_token": tokens["access_token"],
+                            "refresh_token": tokens["refresh_token"],
+                            "user_device_id": device_data.id,
+                        }
+                    )
+                    if session_serializer.is_valid():
+                        session_serializer.save()
+                    else:
+                        return json_response(
+                            success=False,
+                            message="Session not valid",
+                            error=session_serializer.errors,
+                            result={},
+                            status_code=status.HTTP_401_UNAUTHORIZED,
+                        )
+
+                # Prepare response
+                response_data = {
+                    "id": user_data.id,
+                    "fullname": user_data.fullname,
+                    "phone_no": user_data.phone_no,
+                    "profile_pic_url": user_data.profile_pic_url,
+                    "email": user_data.email,
+                    "is_email_verified": user_data.is_email_verified,
+                    "is_phone_verified": user_data.is_phone_verified,
+                    "status": user_data.status,
+                    "user_type": user_data.role,
+                    "createdAt": user_data.created_at,
+                    "updatedAt": user_data.updated_at,
+                    "deletedAt": user_data.deleted_at,
+                    "token": tokens,
+                }
+
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    result=response_data,
+                    success=True,
+                    message="Login successful",
+                    error="",
+                )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+
+class MobileLoginView(APIView):
+    def post(self, request):
+        try:
+            data = request.data
+            phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
+
+            if not phone_no or not country_code:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Phone number and country code are required",
+                    error="Phone number and country code are required",
+                )
+
+            if not CheckValidations.validate_phone(phone_no):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid phone number",
+                    error="Invalid phone number",
+                )
+
+            user = User.objects.filter(
+                phone_no=phone_no, country_code=country_code
+            ).first()
+            if not user:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="User not found",
+                    error="User not found",
+                )
+
+            # otp = str(random.randint(100000, 999999))
+            otp = "123456"
+
+            # Set expiry time to 2 minutes from now
+            expires_at = timezone.now() + timezone.timedelta(minutes=2)
+
+            # Save the OTP in the database
+            OTPRequests.objects.update_or_create(
+                user_id=user,
+                defaults={
+                    "otp": otp,
+                    "otp_type": "phone_verification",
+                    "delivery_method": "sms",
+                    "is_used": False,
+                    "expires_at": expires_at,
+                },
+            )
+
+            phone_no = f"{country_code}{phone_no}"
+            send_sms(phone_no, f"Your OTP is: {otp}")
+
+            # Generate a JWT token
+            refresh = RefreshToken.for_user(user)
+            access_token = refresh.access_token
+            access_token["phone_no"] = user.phone_no
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                result={
+                    "phone_no": user.phone_no,
+                    "token": str(access_token),
+                },
+                success=True,
+                message="OTP sent successfully",
+                error="",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+
+class OTPVerificationForMobileLoginView(APIView):
+    def post(self, request):
+        data = request.data
+        otp = data.get("otp")
+        otp_type = data.get("otp_type")
+        device_id = data.get("device_id")
+        device_type = data.get("device_type")
+        device_token = data.get("device_token")
+        os = data.get("os")
+        # Extract the token from the Authorization header
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error="Invalid token",
+            )
+
+        token = auth_header.split(" ")[1]
+        try:
+            access_token = AccessToken(token)
+            phone_no = access_token.get("phone_no", None)
+            print("Phone No : ", phone_no)
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error=str(e),
+            )
+
+        try:
+            # Find the user by phone number
+            user = User.objects.filter(phone_no=phone_no).first()
+            if not user:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="User not found",
+                    error="User not found",
+                )
+
+            # Verify the OTP
+            otp_request = OTPRequests.objects.filter(
+                user_id=user, otp=otp, is_used=False
+            ).first()
+            if not otp_request:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid OTP",
+                    error="Invalid OTP",
+                )
+
+            if timezone.now() > otp_request.expires_at:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="OTP has expired",
+                    error="OTP has expired",
+                )
+            print("OTP : ", otp_request.otp)
+            print("OTP : ", otp)
+            # Check if the OTP matches
+            if otp_request.otp != otp:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid OTP",
+                    error="Invalid OTP",
+                )
+
+            # Mark the OTP as used
+            otp_request.is_used = True
+            otp_request.save()
+
+            UserDevice.objects.update_or_create(
+                user_id=user,
+                device_id=device_id,
+                defaults={
+                    "device_type": device_type,
+                    "device_token": device_token,
+                    "os": os,
+                },
+            )
+
+            tokens = get_tokens(user)
+
+            response_data = {
+                "id": user.id,
+                "fullname": user.fullname,
+                "phone_no": user.phone_no,
+                "profile_pic_url": user.profile_pic_url,
+                "email": user.email,
+                "is_email_verified": user.is_email_verified,
+                "is_phone_verified": user.is_phone_verified,
+                "status": user.status,
+                "user_type": user.role,
+                "createdAt": user.created_at,
+                "updatedAt": user.updated_at,
+                "deletedAt": user.deleted_at,
+                "token": tokens,
+            }
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result=response_data,
+                message="OTP verified successfully",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+
+class GenerateOTPView(APIView):
+    def post(self, request):
+        email = request.data.get("email")
+        phone_no = request.data.get("phone_no")
+        country_code = request.data.get("country_code")
+        otp_type = request.data.get(
+            "otp_type"
+        )  # e.g., 'email_verification' or 'phone_verification'
+
+        if not email and not phone_no:
+            return json_response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                result={},
+                message="Email or phone number is required",
+                error="Email or phone number is required",
+            )
+
+        # Find the user by email or phone number
+        if email:
+            user = User.objects.filter(email=email).first()
+            delivery_method = "email"
+        else:
+            user = User.objects.filter(phone_no=phone_no).first()
+            delivery_method = "sms"
+
+        if not user:
+            return json_response(
+                status_code=status.HTTP_404_NOT_FOUND,
+                success=False,
+                result={},
+                message="User not found",
+                error=" User not found",
+            )
+
+        # Generate a 6-digit OTP
+        # otp = str(random.randint(100000, 999999))
+        otp = 123456
+
+        # Set expiry time to 2 minutes from now
+        expires_at = timezone.now() + timezone.timedelta(minutes=2)
+
+        # Save the OTP in the database
+        OTPRequests.objects.update_or_create(
+            user_id=user,
+            defaults={
+                "otp": otp,
+                "otp_type": otp_type,
+                "delivery_method": delivery_method,
+                "is_used": False,
+                "expires_at": expires_at,
+            },
+        )
+
+        # Send the OTP via email or SMS
+        if delivery_method == "email":
+            send_mail(
+                subject="Password Reset Request",
+                message=f"Your password reset code is {otp}. It will expire in 10 minutes.",
+                from_email=os.getenv("EMAIL_HOST_USER"),
+                recipient_list=[email],
+            )
+        elif delivery_method == "sms":
+            phone_no = f"{country_code}{phone_no}"
+            send_sms(phone_no, f"Your OTP is: {otp}")
+
+        # Generate a JWT token
+        refresh = RefreshToken.for_user(user)
+        access_token = refresh.access_token
+        access_token["email"] = user.email
+        access_token["phone_no"] = user.phone_no
+
+        return json_response(
+            success=True,
+            message="OTP sent successfully",
+            result={"token": str(access_token)},
+            status_code=status.HTTP_200_OK,
+        )
+
+
+class VerifyOTPView(APIView):
+    def post(self, request):
+        data = request.data
+        otp = data.get("otp")
+        otp_type = data.get("otp_type")
+        device_id = data.get("device_id")
+        device_type = data.get("device_type")
+        device_token = data.get("device_token")
+        os = data.get("os")
+        # Extract the token from the Authorization header
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error="Invalid token",
+            )
+
+        token = auth_header.split(" ")[1]
+        try:
+            access_token = AccessToken(token)
+            email = access_token.get("email", None)
+            phone_no = access_token.get("phone_no", None)
+            print("Email : ", email)
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error=str(e),
+            )
+
+        if not email and not phone_no:
+            return json_response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                result={},
+                message="Email or phone number is required",
+                error="Email or phone number is required",
+            )
+
+        if not otp:
+            return json_response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                result={},
+                message="OTP is required",
+                error="OTP is required",
+            )
+
+        if email:
+            user = User.objects.filter(email=email).first()
+        else:
+            user = User.objects.filter(phone_no=phone_no).first()
+
+        if not user:
+            return json_response(
+                status_code=status.HTTP_404_NOT_FOUND,
+                success=False,
+                result={},
+                message="User not found",
+                error="User not found",
+            )
+
+        # Find the latest OTP for the user
+        otp_request = (
+            OTPRequests.objects.filter(user_id=user, otp_type=otp_type, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+
+        if not otp_request:
+            return json_response(
+                error="OTP not found",
+                message="OTP not found",
+                success=False,
+                result={},
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Check if the OTP is expired
+        if timezone.now() > otp_request.expires_at:
+            return json_response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                result={},
+                message="OTP has expired",
+                error="OTP has expired",
+            )
+        print("OTP : ", otp_request.otp)
+        print("OTP : ", otp)
+        # Check if the OTP matches
+        if otp_request.otp != otp:
+            return json_response(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                result={},
+                message="Invalid OTP",
+                error="Invalid OTP",
+            )
+
+        # Mark the OTP as used
+        otp_request.is_used = True
+        otp_request.save()
+
+        UserDevice.objects.update_or_create(
+            user_id=user,
+            device_id=device_id,
+            defaults={
+                "device_type": device_type,
+                "device_token": device_token,
+                "os": os,
+            },
+        )
+        # Update the user's verification status
+        if otp_type == "email_verification":
+            user.is_email_verified = True
+        elif otp_type == "phone_verification":
+            user.is_phone_verified = True
+
+        user.save()
+        refresh = RefreshToken.for_user(user)
+        access_token = refresh.access_token
+        access_token["email"] = user.email
+        return json_response(
+            status_code=status.HTTP_200_OK,
+            success=True,
+            result={
+                "token": str(access_token),
+            },
+            message="OTP verified successfully",
+        )
+
+
+class UserDetailView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        try:
+            user_id = request.cur_user.id
+            user = User.objects.get(id=user_id)
+            response_data = {
+                "id": user.id,
+                "fullname": user.fullname,
+                "mobile_no": user.phone_no,
+                "profile_pic_url": user.profile_pic_url,
+                "email": user.email,
+                "status": user.status,
+                "user_type": user.role,
+                "createdAt": user.created_at,
+                "updatedAt": user.updated_at,
+                "deletedAt": user.deleted_at,
+                # "token": tokens,
+            }
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                result=response_data,
+                message="User details fetched successfully",
+            )
+
+        except User.DoesNotExist:
+            return json_response(
+                status_code=status.HTTP_404_NOT_FOUND,
+                success=False,
+                message="User not found",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+    def put(Self, request):
+        try:
+            data = request.data
+            fullname = data.get("fullname")
+            email = data.get("email")
+            phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
+            required_fields = {
+                "Email": email,
+                "Fullname": fullname,
+                "Phone number": phone_no,
+                "Country code": country_code,
+            }
+
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields=required_fields
+            ):
+                return validation_response
+
+            current_user = request.cur_user
+            try:
+                user = User.objects.get(id=current_user.id)
+            except User.DoesNotExist as e:
+                return json_response(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.INVALID_USER_CONST,
+                    error=str(e),
+                )
+
+            if not CheckValidations.validate_email(email):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_EMAIL,
+                    error=ErrorConst.INVALID_EMAIL,
+                )
+
+            if not CheckValidations.validate_phone(phone_no):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid phone number",
+                    error="Invalid phone number",
+                )
+
+            if User.objects.filter(email=email).exclude(id=user.id).exists():
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_ALREADY_EXIST,
+                    error=UserErrorConst.USER_ALREADY_EXIST,
+                )
+
+            user_data = {
+                "email": email,
+                "fullname": fullname,
+                "phone_no": phone_no,
+                "country_code": country_code,
+                "is_email_verified": False,
+                "is_phone_verified": False,
+            }
+            accept_request(email=email)
+            serialize_user = UsersSerializer(user, data=user_data)
+            if serialize_user.is_valid():
+                serialize_user.save()
+                serialize_user_data = serialize_user.data
+                print("Serializer User : ", serialize_user_data)
+                response_data = {
+                    "id": serialize_user_data.get("id"),
+                    "fullname": serialize_user_data.get("fullname"),
+                    "mobile_no": serialize_user_data.get("phone_no"),
+                    "username": serialize_user_data.get("username"),
+                    "is_private": serialize_user_data.get("is_private"),
+                    "email": serialize_user_data.get("email"),
+                    "status": serialize_user_data.get("status"),
+                    "user_type": serialize_user_data.get("role"),
+                    "created_at": serialize_user_data.get("created_at"),
+                }
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result=response_data,
+                    message=UserErrorConst.USER_PROFILE_UPDATED,
+                    error="",
+                )
+        except Exception as e:
+            print(e)
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+    def delete(self, request):
+        try:
+            # Authenticate user
+            user = request.cur_user
+            if not user.is_authenticated:
+                return json_response(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    success=False,
+                    result={},
+                    message=ErrorConst.NOT_AUTHORIZED,
+                    error=ErrorConst.NOT_AUTHORIZED,
+                )
+
+            # Manually check if user exists
+            try:
+                user_to_delete = User.objects.get(id=user.id)
+            except User.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_NOT_FOUND,
+                    error=UserErrorConst.USER_NOT_FOUND,
+                )
+
+            # Check if user is already deleted
+            if user_to_delete.deleted_at is not None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_ALREADY_DELETED,
+                    error=UserErrorConst.USER_ALREADY_DELETED,
+                )
+
+            # Only allow users to delete their own account unless they are admins
+            if user.id != user_to_delete.id:
+                return json_response(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    success=False,
+                    result={},
+                    message=ErrorConst.ACCESS_DENIED,
+                    error=ErrorConst.ACCESS_DENIED,
+                )
+
+            # Delete associated device records
+            UserDevice.objects.filter(user_id=user_to_delete.id).delete()
+
+            # Delete associated session records
+            # Sessions.objects.filter(user_id=user_to_delete.id).delete()
+
+            user_to_delete.deleted_at = now()
+            user_to_delete.status = STATUS_CHOICES.INACTIVE
+            User.objects.filter(id=user_to_delete.id).delete()
+            user_to_delete.save()
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="User deleted successfully",
+                error="",
+            )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class UserLogoutView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def post(self, request):
+        try:
+
+            user_id = request.cur_user.id
+
+            device_id = request.data.get("device_id")
+
+            if device_id is None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.SOMETHING_WENT_WRONG,
+                    error=ErrorConst.DEVICE_ID_REQUIRED,
+                )
+
+            # Step 1: Blacklist the refresh token
+            try:
+                refresh_token = (
+                    OutstandingToken.objects.filter(user_id=user_id)
+                    .order_by("-created_at")
+                    .first()
+                    .token
+                )
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            except Exception as e:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Something went wrong.",
+                    error=str(e),
+                )
+
+            # Step 2: Delete user session using device_id
+            try:
+                user_devices = UserDevice.objects.filter(device_id=device_id)
+                if user_devices.exists():
+                    user_devices.delete()
+            except Exception as e:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Failed to delete session",
+                    error=str(e),
+                )
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="User logged out successfully.",
+                error="",
+            )
+
+        except AuthenticationFailed as e:
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Authentication failed.",
+                error=str(e),
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message="An unexpected error occurred.",
+                error=str(e),
+            )
+
+
+class PasswordForgot(APIView):
+    authentication_classes = [APIKeyAuthentication]
+
+    def post(self, request):
+        try:
+            data = request.data
+            email = data.get("email", None)
+
+            required_fields = {
+                "Email": email,
+            }
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields=required_fields
+            ):
+                return validation_response
+
+            if not CheckValidations.validate_email(email):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_EMAIL,
+                    error=ErrorConst.INVALID_EMAIL,
+                )
+
+            try:
+                user_data = User.objects.get(email=email)
+                print("User : ", user_data)
+            except User.DoesNotExist as e:
+                return json_response(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.INVALID_USER_CONST,
+                    error=str(e),
+                )
+
+            # Check already generated otp code and delete opt's
+            existing_otp = OTPRequests.objects.filter(user_id=user_data.id)
+            if existing_otp:
+                existing_otp.delete()
+            # Generate OTP and send otp to email
+            # otp_code = random.randint(100000, 999999)
+            otp_code = 123456
+            otp_expiry_time = now() + timedelta(minutes=10)
+            delivery_method = "email"
+            otp_type = "email_verification"
+            otp_data = {
+                "user_id": user_data.id,
+                "otp": str(otp_code),
+                "expires_at": otp_expiry_time,
+                "otp_type": otp_type,
+                "delivery_method": delivery_method,
+                "is_used": False,
+            }
+            otp_serializer = OTPSerializer(data=otp_data)
+
+            # Send email using SMTP and sent on devices logged in by same user
+
+            if otp_serializer.is_valid():
+                otp_serializer.save()
+
+                # try:
+                send_mail(
+                    subject="Password Reset Request",
+                    message=f"Your password reset code is {otp_code}. It will expire in 2 minutes.",
+                    from_email=os.getenv("EMAIL_HOST_USER"),
+                    recipient_list=[email],
+                )
+                # except:
+                #     return json_response(
+                #         status_code=status.HTTP_400_BAD_REQUEST,
+                #         success=False,
+                #         result={},
+                #         message="Error while sending email",
+                #         error=otp_serializer.errors,
+                #     )
+
+                print("OTP : ", otp_serializer.data)
+            else:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="OTP is not saved",
+                    error=otp_serializer.errors,
+                )
+
+            print(otp_data)
+            refresh = RefreshToken.for_user(user_data)
+            access_token = refresh.access_token
+            access_token["email"] = email
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={
+                    "token": str(access_token),
+                },
+                message=ErrorConst.RESET_CODE_SENT_TO_YOUR_MAIL,
+                error="",
+            )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class PasswordReset(APIView):
+
+    def patch(self, request):
+        try:
+            data = request.data
+            token = request.META.get("HTTP_AUTHORIZATION")
+            new_password = data.get("new_password")
+            device_id = data.get("device_id")
+            required_fields = {
+                "New Password": new_password,
+                "Device id": device_id,
+            }
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields=required_fields
+            ):
+                return validation_response
+
+            if token is None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Token is invalid or missing",
+                    error="",
+                )
+
+            token = token.split(" ")[1]
+            access_token = token
+            token = AccessToken(access_token)
+            email = token["email"]
+
+            if not CheckValidations.validate_email(email):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_EMAIL,
+                    error=ErrorConst.INVALID_EMAIL,
+                )
+
+            if not CheckValidations.validate_password(new_password):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_NEW_PASSWORD,
+                    error=ErrorConst.INVALID_NEW_PASSWORD,
+                )
+
+            email = email.lower()
+            try:
+                current_user = User.objects.get(email=email, deleted_at__isnull=True)
+            except User.DoesNotExist as e:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_NOT_FOUND,
+                    error=UserErrorConst.USER_NOT_FOUND,
+                )
+            # Check if the device_token exists in the session
+            try:
+                # user_device = UserDevice.objects.get(user_id=current_user.id, device_id=device_id)
+                # device_id = user_device.device_id
+                UserDevice.objects.get(user_id=current_user.id, device_id=device_id)
+
+            except UserDevice.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    success=False,
+                    result={},
+                    message=ErrorConst.NOT_AUTHORIZED,
+                    error=ErrorConst.NOT_AUTHORIZED,
+                )
+            try:
+                current_user.password = make_password(new_password)
+                current_user.save()
+                # Log out all previous devices for this user(email)
+
+                # First blacklist all tokens and then delete all entries
+                previous_sessions = UserDevice.objects.filter(user_id__email=email)
+                previous_sessions.delete()
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result={},
+                    message=ErrorConst.PASSWORD_CHANGED,
+                    error="",
+                )
+            except:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=True,
+                    result={},
+                    message="Error while saving user",
+                    error="Error while saving user",
+                )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class PasswordChange(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def patch(self, request):
+        try:
+            # Check Token missing or invalid
+            current_user = request.cur_user
+            data = request.data
+            old_password = data.get("old_password")
+            new_password = data.get("new_password")
+            confirm_password = data.get("confirm_password")
+
+            required_fields = {
+                "Old password": old_password,
+                "New password": new_password,
+                "Confirm password": confirm_password,
+            }
+
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields=required_fields
+            ):
+                return validation_response
+
+            if not CheckValidations.validate_password(old_password):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_OLD_PASSWORD,
+                    error=ErrorConst.INVALID_PASSWORD,
+                )
+
+            if not CheckValidations.validate_password(new_password):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_NEW_PASSWORD,
+                    error=ErrorConst.INVALID_PASSWORD,
+                )
+
+            if not CheckValidations.validate_password(confirm_password):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_CONFIRM_PASSWORD,
+                    error=ErrorConst.INVALID_PASSWORD,
+                )
+
+            try:
+                user_data = User.objects.get(id=current_user.id)
+            except User.DoesNotExist as e:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_NOT_FOUND,
+                    error=str(e),
+                )
+
+            if not check_password(old_password, user_data.password):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Old password is incorrect",
+                    error="Old password is incorrect",
+                )
+
+            if new_password != confirm_password:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
+                    error=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
+                )
+
+            try:
+                user_data.password = make_password(new_password)
+                user_data.save()
+
+                # Blacklist all tokens for all loggedIn different devices
+                try:
+                    refresh_tokens = Sessions.objects.filter(
+                        user_id=current_user.id
+                    ).values("refresh_token")
+                    for refresh_token in refresh_tokens:
+                        token = RefreshToken(refresh_token["refresh_token"])
+                        token.blacklist()
+                except Exception as e:
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="Something went wrong.",
+                        error=str(e),
+                    )
+                # Log out all previous devices for this user(email)
+                previous_sessions = UserDevice.objects.filter(
+                    user_id__email=user_data.email
+                )
+                previous_sessions.delete()
+
+                return json_response(
+                    status_code=status.HTTP_201_CREATED,
+                    success=True,
+                    result={},
+                    message=ErrorConst.PASSWORD_CHANGED,
+                    error="",
+                )
+            except:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Password not changed ",
+                    error="",
+                )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
