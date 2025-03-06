@@ -8,7 +8,6 @@ from .models import (
     OTPRequests,
     ROLE_CHOICES,
     STATUS_CHOICES,
-    
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -61,18 +60,26 @@ def send_sms(to_phone_number, message):
     except Exception as e:
         print(f"Error: {e}")
         return None
-    
+
+
 def accept_request(email):
     try:
         try:
-            members = FamilyMember.objects.filter(receiver_mail = email, status= Status.PENDING)
+            members = FamilyMember.objects.filter(
+                receiver_mail=email, status=Status.PENDING
+            )
             with transaction.atomic():
                 members.update(status=Status.ACCEPTED)
         except FamilyMember.DoesNotExist:
             pass
 
     except Exception as e:
-            return json_response(success=False, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, message= ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+        return json_response(
+            success=False,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message=ErrorConst.SOMETHING_WENT_WRONG,
+            error=str(e),
+        )
 
 
 class UserRegisterView(APIView):
@@ -87,6 +94,7 @@ class UserRegisterView(APIView):
                 password = data.get("password", None)
                 fullname = data.get("fullname", None)
                 phone_no = data.get("phone_no", None)
+                country_code = data.get("country_code", None)
                 profile_pic_url = data.get("profile_pic_url", None)
                 role = data.get("role", ROLE_CHOICES.USER)
                 device_token = data.get("device_token", None)
@@ -99,6 +107,7 @@ class UserRegisterView(APIView):
                     "Password": password,
                     "Fullname": fullname,
                     "Phone number": phone_no,
+                    "Country code": country_code,
                     "Profile pic": profile_pic_url,
                     "role": role,
                     "Device token": device_token,
@@ -163,10 +172,12 @@ class UserRegisterView(APIView):
                     "password": password,
                     "profile_pic_url": profile_pic_url,
                     "phone_no": phone_no,
+                    "country_code": country_code,
                     "role": role,
+                    "country_code": country_code,
                 }
-                
-                accept_request(email= email)
+
+                accept_request(email=email)
 
                 register_serializer = UserRegisterSerializer(data=user_data)
                 if register_serializer.is_valid():
@@ -470,6 +481,7 @@ class SocialLoginView(APIView):
             email = data.get("email")
             fullname = data.get("fullname")
             phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
             profile_pic_url = data.get("profile_pic_url")
             role = data.get("role", "USER")
             device_token = data.get("device_token")
@@ -488,7 +500,7 @@ class SocialLoginView(APIView):
                 "Device type": device_type,
                 "OS": os,
             }
-            
+
             if email:
                 accept_request(email=email)
 
@@ -523,6 +535,7 @@ class SocialLoginView(APIView):
                             "fullname": fullname,
                             "profile_pic_url": profile_pic_url,
                             "phone_no": phone_no,
+                            "country_code": country_code,
                             "role": role,
                             "last_login": timezone.now(),
                         },
@@ -604,10 +617,221 @@ class SocialLoginView(APIView):
             )
 
 
+class MobileLoginView(APIView):
+    def post(self, request):
+        try:
+            data = request.data
+            phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
+
+            if not phone_no or not country_code:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Phone number and country code are required",
+                    error="Phone number and country code are required",
+                )
+
+            if not CheckValidations.validate_phone(phone_no):
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid phone number",
+                    error="Invalid phone number",
+                )
+
+            user = User.objects.filter(
+                phone_no=phone_no, country_code=country_code
+            ).first()
+            if not user:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="User not found",
+                    error="User not found",
+                )
+
+            # otp = str(random.randint(100000, 999999))
+            otp = "123456"
+
+            # Set expiry time to 2 minutes from now
+            expires_at = timezone.now() + timezone.timedelta(minutes=2)
+
+            # Save the OTP in the database
+            OTPRequests.objects.update_or_create(
+                user_id=user,
+                defaults={
+                    "otp": otp,
+                    "otp_type": "phone_verification",
+                    "delivery_method": "sms",
+                    "is_used": False,
+                    "expires_at": expires_at,
+                },
+            )
+
+            phone_no = f"{country_code}{phone_no}"
+            send_sms(phone_no, f"Your OTP is: {otp}")
+
+            # Generate a JWT token
+            refresh = RefreshToken.for_user(user)
+            access_token = refresh.access_token
+            access_token["phone_no"] = user.phone_no
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                result={
+                    "phone_no": user.phone_no,
+                    "token": str(access_token),
+                },
+                success=True,
+                message="OTP sent successfully",
+                error="",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+
+class OTPVerificationForMobileLoginView(APIView):
+    def post(self, request):
+        data = request.data
+        otp = data.get("otp")
+        otp_type = data.get("otp_type")
+        device_id = data.get("device_id")
+        device_type = data.get("device_type")
+        device_token = data.get("device_token")
+        os = data.get("os")
+        # Extract the token from the Authorization header
+        auth_header = request.META.get("HTTP_AUTHORIZATION", "")
+        if not auth_header or not auth_header.startswith("Bearer "):
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error="Invalid token",
+            )
+
+        token = auth_header.split(" ")[1]
+        try:
+            access_token = AccessToken(token)
+            phone_no = access_token.get("phone_no", None)
+            print("Phone No : ", phone_no)
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                success=False,
+                result={},
+                message="Invalid token",
+                error=str(e),
+            )
+
+        try:
+            # Find the user by phone number
+            user = User.objects.filter(phone_no=phone_no).first()
+            if not user:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="User not found",
+                    error="User not found",
+                )
+
+            # Verify the OTP
+            otp_request = OTPRequests.objects.filter(
+                user_id=user, otp=otp, is_used=False
+            ).first()
+            if not otp_request:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid OTP",
+                    error="Invalid OTP",
+                )
+
+            if timezone.now() > otp_request.expires_at:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="OTP has expired",
+                    error="OTP has expired",
+                )
+            print("OTP : ", otp_request.otp)
+            print("OTP : ", otp)
+            # Check if the OTP matches
+            if otp_request.otp != otp:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Invalid OTP",
+                    error="Invalid OTP",
+                )
+
+            # Mark the OTP as used
+            otp_request.is_used = True
+            otp_request.save()
+
+            UserDevice.objects.update_or_create(
+                user_id=user,
+                device_id=device_id,
+                defaults={
+                    "device_type": device_type,
+                    "device_token": device_token,
+                    "os": os,
+                },
+            )
+
+            tokens = get_tokens(user)
+
+            response_data = {
+                "id": user.id,
+                "fullname": user.fullname,
+                "phone_no": user.phone_no,
+                "profile_pic_url": user.profile_pic_url,
+                "email": user.email,
+                "is_email_verified": user.is_email_verified,
+                "is_phone_verified": user.is_phone_verified,
+                "status": user.status,
+                "user_type": user.role,
+                "createdAt": user.created_at,
+                "updatedAt": user.updated_at,
+                "deletedAt": user.deleted_at,
+                "token": tokens,
+            }
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result=response_data,
+                message="OTP verified successfully",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e),
+            )
+
+
 class GenerateOTPView(APIView):
     def post(self, request):
         email = request.data.get("email")
         phone_no = request.data.get("phone_no")
+        country_code = request.data.get("country_code")
         otp_type = request.data.get(
             "otp_type"
         )  # e.g., 'email_verification' or 'phone_verification'
@@ -666,7 +890,8 @@ class GenerateOTPView(APIView):
                 recipient_list=[email],
             )
         elif delivery_method == "sms":
-            send_sms(user.phone_no, f"Your OTP is: {otp}")
+            phone_no = f"{country_code}{phone_no}"
+            send_sms(phone_no, f"Your OTP is: {otp}")
 
         # Generate a JWT token
         refresh = RefreshToken.for_user(user)
@@ -866,10 +1091,12 @@ class UserDetailView(APIView):
             fullname = data.get("fullname")
             email = data.get("email")
             phone_no = data.get("phone_no")
+            country_code = data.get("country_code")
             required_fields = {
                 "Email": email,
                 "Fullname": fullname,
                 "Phone number": phone_no,
+                "Country code": country_code,
             }
 
             if validation_response := CheckValidations.check_missing_fields(
@@ -920,6 +1147,7 @@ class UserDetailView(APIView):
                 "email": email,
                 "fullname": fullname,
                 "phone_no": phone_no,
+                "country_code": country_code,
                 "is_email_verified": False,
                 "is_phone_verified": False,
             }
@@ -1062,7 +1290,7 @@ class UserLogoutView(APIView):
             except Exception as e:
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False, 
+                    success=False,
                     result={},
                     message="Something went wrong.",
                     error=str(e),

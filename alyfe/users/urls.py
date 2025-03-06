@@ -13,4 +13,7 @@ urlpatterns = [
     path('social-login/', SocialLoginView.as_view(), name="social login"),
     path('otp/verify/', VerifyOTPView.as_view(), name="otp verify"),
     path('otp/generate/', GenerateOTPView.as_view(), name="otp generate"),
+    path('mobile/login/', MobileLoginView.as_view(), name="mobile login"),
+    path('mobile/login/verify/', OTPVerificationForMobileLoginView.as_view(), name="mobile verify"),
 ]
+
