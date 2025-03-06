@@ -77,7 +77,7 @@ class UserDevice(common_model):
     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column="user_id")
     device_id = models.CharField(max_length=255, blank=True, null=True)
     device_type = models.CharField(choices=DEVICE_CHOICES, default="mobile")
-    device_token = models.CharField(max_length=255)
+    device_token = models.CharField(max_length=255, blank=True, null=True)
     os = models.CharField(choices=OS_CHOICES, default="android")
 
     class Meta:
