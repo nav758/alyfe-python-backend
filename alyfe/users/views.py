@@ -260,7 +260,8 @@ class UserRegisterView(APIView):
                         "createdAt": user.created_at,
                         "updatedAt": user.updated_at,
                         "deletedAt": user.deleted_at,
-                        "token": tokens,
+                        "access_token": tokens.get("access_token"),
+                        "refresh_token": tokens.get("refresh_token"),
                     }
 
                     return json_response(
@@ -453,14 +454,15 @@ class UserLoginView(APIView):
                     "createdAt": user.created_at,
                     "updatedAt": user.updated_at,
                     "deletedAt": user.deleted_at,
-                    "token": tokens,
+                    "access_token": tokens.get("access_token"),
+                    "refresh_token": tokens.get("refresh_token"),
                 }
                 return json_response(
                     status_code=status.HTTP_200_OK,
                     result=response_data,
                     success=True,
                     message="Login successful",
-                    error="",
+                    
                 )
 
         except Exception as e:
@@ -597,7 +599,8 @@ class SocialLoginView(APIView):
                     "createdAt": user_data.created_at,
                     "updatedAt": user_data.updated_at,
                     "deletedAt": user_data.deleted_at,
-                    "token": tokens,
+                    "access_token": tokens["access_token"],
+                    "refresh_token": tokens["refresh_token"],
                 }
 
                 return json_response(
@@ -605,7 +608,7 @@ class SocialLoginView(APIView):
                     result=response_data,
                     success=True,
                     message="Login successful",
-                    error="",
+                    
                 )
 
         except Exception as e:
@@ -686,11 +689,12 @@ class MobileLoginView(APIView):
                 status_code=status.HTTP_200_OK,
                 result={
                     "phone_no": user.phone_no,
+                    "country_code": user.country_code,
                     "token": str(access_token),
                 },
                 success=True,
                 message="OTP sent successfully",
-                error="",
+                
             )
 
         except Exception as e:
@@ -784,6 +788,9 @@ class OTPVerificationForMobileLoginView(APIView):
             # Mark the OTP as used
             otp_request.is_used = True
             otp_request.save()
+            
+            user.is_phone_verified = True
+            user.save()
 
             UserDevice.objects.update_or_create(
                 user_id=user,
@@ -811,7 +818,8 @@ class OTPVerificationForMobileLoginView(APIView):
                 "createdAt": user.created_at,
                 "updatedAt": user.updated_at,
                 "deletedAt": user.deleted_at,
-                "token": tokens,
+                "access_token": tokens.get("access_token"),
+                "refresh_token": tokens.get("refresh_token"),
             }
 
             return json_response(
@@ -905,7 +913,11 @@ class GenerateOTPView(APIView):
         return json_response(
             success=True,
             message="OTP sent successfully",
-            result={"token": str(access_token)},
+            result={
+                "email": user.email,
+                "phone_no": user.phone_no,
+                "country_code": user.country_code,
+                "token": str(access_token)},
             status_code=status.HTTP_200_OK,
         )
 
@@ -1176,7 +1188,7 @@ class UserDetailView(APIView):
                     success=True,
                     result=response_data,
                     message=UserErrorConst.USER_PROFILE_UPDATED,
-                    error="",
+                    
                 )
         except Exception as e:
             print(e)
@@ -1249,7 +1261,7 @@ class UserDetailView(APIView):
                 success=True,
                 result={},
                 message="User deleted successfully",
-                error="",
+                
             )
         except Exception as e:
             return json_response(
@@ -1318,7 +1330,7 @@ class UserLogoutView(APIView):
                 success=True,
                 result={},
                 message="User logged out successfully.",
-                error="",
+            
             )
 
         except AuthenticationFailed as e:
@@ -1439,7 +1451,7 @@ class PasswordForgot(APIView):
                     "token": str(access_token),
                 },
                 message=ErrorConst.RESET_CODE_SENT_TO_YOUR_MAIL,
-                error="",
+                
             )
         except Exception as e:
             return json_response(
@@ -1474,7 +1486,7 @@ class PasswordReset(APIView):
                     success=False,
                     result={},
                     message="Token is invalid or missing",
-                    error="",
+                    
                 )
 
             token = token.split(" ")[1]
@@ -1538,7 +1550,7 @@ class PasswordReset(APIView):
                     success=True,
                     result={},
                     message=ErrorConst.PASSWORD_CHANGED,
-                    error="",
+                    
                 )
             except:
                 return json_response(
@@ -1669,7 +1681,7 @@ class PasswordChange(APIView):
                     success=True,
                     result={},
                     message=ErrorConst.PASSWORD_CHANGED,
-                    error="",
+                    
                 )
             except:
                 return json_response(
@@ -1677,8 +1689,48 @@ class PasswordChange(APIView):
                     success=False,
                     result={},
                     message="Password not changed ",
-                    error="",
+                    
                 )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class UnverifyEmailAndPhone(APIView):
+    
+    def post(self, request):
+        
+        try:
+            data = request.data
+            email = data.get("email")
+            
+            try:
+                user_data = User.objects.get(email=email)
+            except User.DoesNotExist as e:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_NOT_FOUND,
+                    error=str(e),
+                )
+
+            user_data.is_email_verified = False
+            user_data.is_phone_verified = False
+            user_data.save()
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="Email and phone number unverified successfully",
+            )
 
         except Exception as e:
             return json_response(
