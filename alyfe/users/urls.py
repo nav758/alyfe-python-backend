@@ -15,5 +15,6 @@ urlpatterns = [
     path('otp/generate/', GenerateOTPView.as_view(), name="otp generate"),
     path('mobile/login/', MobileLoginView.as_view(), name="mobile login"),
     path('mobile/login/verify/', OTPVerificationForMobileLoginView.as_view(), name="mobile verify"),
+    path('unverified-users/', UnverifyEmailAndPhone.as_view(), name="unverified users"),
 ]
 
