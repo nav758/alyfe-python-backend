@@ -6,9 +6,9 @@ urlpatterns = [
     path('dashbord/', AdminDashboardView.as_view(), name='admin-dashboard'),
     path('total-users-month-wise/', TotalUsersMonthWise.as_view(), name='total-users'),
     path('user/list/', UsersDetailslogView.as_view(), name='users-logs'),
-    path('user/details/', UserDetailViewBYUserId.as_view(), name='user-detail'),
-    path('user/status/', UserStatusUpdateView.as_view(), name='user-status-update'),
-    path('user/Delete/', UserDeleteView.as_view(), name='user-delete'),
+    path('user/', UserDetailViewBYUserId.as_view(), name='user-detail'),
+    path('user/status/', UserDetailViewBYUserId.as_view(), name='user-status-update'),
+    path('user/Delete/', UserDetailViewBYUserId.as_view(), name='user-delete'),
     # path('user/update/', UserUpdateView.as_view(), name='user-update'),
     path('change-password/', ResetPasswordByOldPasswordView.as_view(), name='change-password'),
 ]
