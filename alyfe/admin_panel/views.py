@@ -145,6 +145,8 @@ class UsersDetailslogView(APIView):
                         result={},
                         message="Invalid date format. Use YYYY-MM-DD.",
                     )
+            
+            users_list = user_data.all()
 
             
             users_list = user_data.all()
@@ -158,6 +160,7 @@ class UsersDetailslogView(APIView):
                 paginator = Paginator(users_list, limit)
                 page_obj = paginator.get_page(page_number)
                 users_list_data = list(page_obj.object_list)
+                
 
             response_data = [
                 {
@@ -166,6 +169,7 @@ class UsersDetailslogView(APIView):
                     "email": user.email,
                     "phone_no": user.phone_no,
                     "role": user.role,
+                    "total_shared_messages": Messages.objects.filter(sender_id=user.id).count(),
                     "status": user.status,
                     "created_at": user.created_at,
                     "updated_at": user.updated_at,
@@ -257,9 +261,7 @@ class UserDetailViewBYUserId(APIView):
             )
 
 
-class UserStatusUpdateView(APIView):
-    authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAdmin]
+
 
     def patch(self, request):
         try:
@@ -286,9 +288,7 @@ class UserStatusUpdateView(APIView):
             )
 
 
-class UserDeleteView(APIView):
-    authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAdmin]
+
 
     def delete(self, request):
         try:
@@ -318,7 +318,7 @@ class UserDeleteView(APIView):
                     error=UserErrorConst.USER_ALREADY_DELETED,
                 )
 
-           
+
             # Delete associated device records
             UserDevice.objects.filter(user_id=user_to_delete.id).delete()
 
