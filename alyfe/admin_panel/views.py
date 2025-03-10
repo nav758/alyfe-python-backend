@@ -123,7 +123,7 @@ class UsersDetailslogView(APIView):
             start_date = request.query_params.get("start_date", None)
             end_date = request.query_params.get("end_date", None)
 
-            user_data = User.objects.filter(role="user").order_by("-created_at")
+            user_data = User.objects.filter(role="user", deleted_at = None).order_by("-created_at")
             if search_query:
                 user_data = user_data.filter(
                     Q(fullname__icontains=search_query)
