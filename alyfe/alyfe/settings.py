@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    'sslserver',
     "users",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -91,6 +92,12 @@ CORS_ALLOW_HEADERS = [
     'x-api-key', 
 ]
 
+SECURE_SSL_REDIRECT = True  # Redirects all HTTP traffic to HTTPS
+# SECURE_HSTS_SECONDS = 31536000  # Enables HTTP Strict Transport Security (HSTS)
+# SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+# SECURE_HSTS_PRELOAD = True
+# SESSION_COOKIE_SECURE = True  # Ensures session cookies are sent over HTTPS only
+# CSRF_COOKIE_SECURE = True  # Ensures CSRF cookies are sent over HTTPS only
 
 
 REST_FRAMEWORK = {

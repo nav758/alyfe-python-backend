@@ -445,4 +445,29 @@ class ResetPasswordByOldPasswordView(APIView):
                 message="Something went wrong",
                 error=str(e),
             )
-            
+        
+        
+        
+        
+        
+class UserDeleteView(APIView):
+    
+    def delete(self, request):
+        try:
+            email = request.query_params.get("email")
+            user = get_object_or_404(User, email=email)
+            user.delete()
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="User deleted successfully",
+            )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message="Something went wrong",
+                error=str(e),
+            )
