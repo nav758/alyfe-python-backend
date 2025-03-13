@@ -92,7 +92,7 @@ CORS_ALLOW_HEADERS = [
     'x-api-key', 
 ]
 
-SECURE_SSL_REDIRECT = True  # Redirects all HTTP traffic to HTTPS
+# SECURE_SSL_REDIRECT = True  # Redirects all HTTP traffic to HTTPS
 # SECURE_HSTS_SECONDS = 31536000  # Enables HTTP Strict Transport Security (HSTS)
 # SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 # SECURE_HSTS_PRELOAD = True
