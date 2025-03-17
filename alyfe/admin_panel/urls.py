@@ -9,7 +9,8 @@ urlpatterns = [
     path('user/', UserDetailViewBYUserId.as_view(), name='user-detail'),
     path('user/status/', UserDetailViewBYUserId.as_view(), name='user-status-update'),
     path('user/Delete/', UserDetailViewBYUserId.as_view(), name='user-delete'),
-    # path('user/update/', UserUpdateView.as_view(), name='user-update'),
     path('change-password/', ResetPasswordByOldPasswordView.as_view(), name='change-password'),
     path('user/delete/', UserDeleteView.as_view(), name='user-delete'),
+    path('message/list/', MessagelogView.as_view(), name='message-list'),
+    path('receiver/list/', MessagesharedView.as_view(), name='receiver-list'),
 ]

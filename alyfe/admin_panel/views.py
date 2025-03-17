@@ -1,5 +1,6 @@
 from users.models import *
 from socials.models import *
+from socials.serializers import *
 from utils.utilities import *
 from utils.constantsMessages import *
 from rest_framework import status
@@ -283,7 +284,7 @@ class UserDetailViewBYUserId(APIView):
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,
                 result={},
-                message="Something went wrong",
+                message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
 
@@ -347,39 +348,7 @@ class UserDetailViewBYUserId(APIView):
             )
 
 
-# class UserUpdateView(APIView):
-#     authentication_classes = [TokenAuthentication]
-#     permission_classes = [IsAdmin]
 
-#     def put(self, request):
-#         try:
-#             user_id = request.query_params.get("id")
-#             user = get_object_or_404(User, id=user_id)
-
-#             serializer = UsersSerializer(user, data=request.data, partial=True)
-#             if serializer.is_valid():
-#                 serializer.save()
-#                 return json_response(
-#                     status_code=status.HTTP_200_OK,
-#                     success=True,
-#                     result=serializer.data,
-#                     message="User updated successfully",
-#                 )
-#             else:
-#                 return json_response(
-#                     status_code=status.HTTP_400_BAD_REQUEST,
-#                     success=False,
-#                     result=serializer.errors,
-#                     message="Invalid data",
-#                 )
-#         except Exception as e:
-#             return json_response(
-#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-#                 success=False,
-#                 result={},
-#                 message="Something went wrong",
-#                 error=str(e),
-#             )
 
 
 class ResetPasswordByOldPasswordView(APIView):
@@ -428,6 +397,14 @@ class ResetPasswordByOldPasswordView(APIView):
                     message="New password and confirm password does not match",
                 )   
                 
+            if old_password == new_password:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                    error=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                )
             user.set_password(new_password)
             user.save()
             
@@ -446,22 +423,190 @@ class ResetPasswordByOldPasswordView(APIView):
                 error=str(e),
             )
         
-        
-        
-        
-        
-class UserDeleteView(APIView):
-    
-    def delete(self, request):
+class MessagelogView(APIView):
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
         try:
-            email = request.query_params.get("email")
-            user = get_object_or_404(User, email=email)
-            user.delete()
+            # Extract query parameters
+            start_date = request.query_params.get("start_date")
+            end_date = request.query_params.get("end_date")
+            search_query = request.query_params.get("search", "")
+            page_number = int(request.query_params.get("page", 1))
+            limit = int(request.query_params.get("limit", 10))
+
+            # Base query: Filter out deleted messages and order by creation time
+            messages_data = Messages.objects.filter(deleted_at=None).order_by("-created_at")
+
+            # Apply search filter
+            if search_query:
+                messages_data = messages_data.filter(
+                    Q(message__icontains=search_query)
+                    | Q(sender__fullname__icontains=search_query)
+                    | Q(receiver__fullname__icontains=search_query)
+                )
+
+            # Apply date range filter
+            if start_date:
+                start_date = datetime.strptime(start_date, "%Y-%m-%d").date()
+                messages_data = messages_data.filter(created_at__date__gte=start_date)
+            if end_date:
+                end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
+                messages_data = messages_data.filter(created_at__date__lte=end_date)
+
+            # Paginate the queryset
+            paginator = Paginator(messages_data, limit)
+            page_obj = paginator.get_page(page_number)
+
+            # Serialize the data
+            serializer = MessageSerializer(page_obj, many=True)
+
+            # Custom response structure
+            response_data = {
+                "status_code": status.HTTP_200_OK,
+                "success": True,
+                "result": {
+                    "rows": serializer.data,
+                    "count": paginator.count,
+                },
+                "message": "Messages list fetched successfully",
+                "error": "",
+            }
+
+            return Response(response_data)
+
+        except Exception as e:
+            # Error response structure
+            error_response = {
+                "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "success": False,
+                "result": {},
+                "message": "Something went wrong",
+                "error": str(e),
+            }
+            return Response(error_response)
+class MessagelogView(APIView):
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        try:
+            # Extract query parameters
+            start_date = request.query_params.get("start_date")
+            end_date = request.query_params.get("end_date")
+            search_query = request.query_params.get("search", "")
+            page_number = int(request.query_params.get("page", 1))
+            limit = int(request.query_params.get("limit", 10))
+
+            # Base query: Filter out deleted messages and order by creation time
+            messages_data = Messages.objects.filter(deleted_at=None).order_by("-created_at")
+            
+            
+
+            # Apply date range filter
+            if start_date:
+                start_date = datetime.strptime(start_date, "%Y-%m-%d").date()
+                messages_data = messages_data.filter(created_at__date__gte=start_date)
+            if end_date:
+                end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
+                messages_data = messages_data.filter(created_at__date__lte=end_date)
+            if search_query:
+                messages_data = messages_data.filter(
+                    Q(title__icontains=search_query)
+                    | Q(desc__icontains=search_query)
+                    | Q(event_type__icontains=search_query)
+                    | Q(sender_id__fullname__icontains=search_query)  # Filter by sender's fullname
+                )
+
+
+            # Paginate the queryset
+            paginator = Paginator(messages_data, limit)
+            page_obj = paginator.get_page(page_number)
+
+            # Manually construct the response data
+            rows = []
+            for message in page_obj:
+                
+                rows.append({
+                    "id": str(message.id),
+                    "upload_date": message.created_at.strftime("%d-%m-%Y"),
+                    "title": message.title,
+                    "desc": message.desc,
+                    "event_type": message.event_type,
+                    "media_url": message.media_url,
+                    "scheduled_date_time": message.scheduled_date_time.isoformat(),
+                    "sender_name": message.sender_id.fullname, 
+                    "sender_email": message.sender_id.email,  
+                    "sender_id": message.sender_id.id,                                     
+                })
+                
+                
+            
+
+            # Custom response structure
+            response_data = {
+                "status_code": status.HTTP_200_OK,
+                "success": True,
+                "result": {
+                    "rows": rows,
+                    "count": paginator.count,
+                },
+                "message": "Messages list fetched successfully",
+                "error": "",
+            }
+
+            return Response(response_data)
+
+        except Exception as e:
+            # Error response structure
+            error_response = {
+                "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "success": False,
+                "result": {},
+                "message": "Something went wrong",
+                "error": str(e),
+            }
+            return Response(error_response)
+        
+class MessagesharedView(APIView):
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        try:
+            message_id = request.query_params.get("message_id")
+            if not message_id:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="message_id is required",
+                )
+            try:
+                shared = MessageReceivers.objects.filter(message_id=message_id)
+            except MessageReceivers.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="Message not found",
+                )
+            response_data = [
+                {
+                    "id": shared.id,
+                    "receiver_name": shared.receiver_id.fullname,
+                    "receiver_email": shared.receiver_id.email,
+                    "receiver_id": shared.receiver_id.id,
+                    "status": shared.status,
+                    "created_at": shared.created_at,
+                    "updated_at": shared.updated_at,
+                }
+            ]
             return json_response(
                 status_code=status.HTTP_200_OK,
-                success=True,
-                result={},
-                message="User deleted successfully",
+                result=response_data,
+                message="Message shared details fetched successfully",
             )
         except Exception as e:
             return json_response(
@@ -470,4 +615,44 @@ class UserDeleteView(APIView):
                 result={},
                 message="Something went wrong",
                 error=str(e),
+            )
+
+class UserDeleteView(APIView):
+
+    def delete(self, request):
+        try:
+            id = request.query_params.get("id")
+            if not id:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    message="User ID is required",
+                    result={}
+                )
+
+            user = User.objects.get(id=id)
+            user.delete()
+
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="User deleted successfully",
+            )
+
+        except User.DoesNotExist:
+            return json_response(
+                status_code=status.HTTP_404_NOT_FOUND,
+                success=False,
+                message="User not found",
+                result={}
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e) if e else "Unknown error",
+                result={}
             )

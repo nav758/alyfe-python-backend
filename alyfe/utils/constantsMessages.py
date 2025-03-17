@@ -17,7 +17,7 @@ class RoleStatusChoices:
     
 class ErrorConst:
     ''' Error constants messages '''
-    
+    NEW_PASSWORD_SAME_AS_OLD_PASSWORD = "New password should not be same as old password."
     SOMETHING_WENT_WRONG = "Something went wrong."
     VALIDATION_FAILED = "Validation failed."
     INVALID_CREDENTIALS = "Invalid Credentials."
