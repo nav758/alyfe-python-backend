@@ -592,16 +592,20 @@ class MessagesharedView(APIView):
                     result={},
                     message="Message not found",
                 )
-            response_data = [
+                print(shared)
+            for s in shared:
+                print(s.receiver_id)
+            response_data =[
                 {
-                    "id": shared.id,
-                    "receiver_name": shared.receiver_id.fullname,
-                    "receiver_email": shared.receiver_id.email,
-                    "receiver_id": shared.receiver_id.id,
-                    "status": shared.status,
-                    "created_at": shared.created_at,
-                    "updated_at": shared.updated_at,
+                    "receiver_name": s.receiver_id.fullname,
+                    "receiver_email": s.receiver_id.email,
+                    "receiver_phone_no": s.receiver_id.phone_no,
+                    "receiver_role": s.receiver_id.role,
+                    "receiver_status": s.receiver_id.status,
+                    "receiver_created_at": s.receiver_id.created_at,
+                    "receiver_updated_at": s.receiver_id.updated_at,
                 }
+                for s in shared
             ]
             return json_response(
                 status_code=status.HTTP_200_OK,

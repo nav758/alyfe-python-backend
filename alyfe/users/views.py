@@ -935,7 +935,7 @@ class GenerateOTPView(APIView):
         if delivery_method == "email":
             send_mail(
                 subject="Password Reset Request",
-                message=f"Your password reset code is {otp}. It will expire in 10 minutes.",
+                message=f"Your verification code is {otp}. It will expire in 2 minutes.",
                 from_email=os.getenv("EMAIL_HOST_USER"),
                 recipient_list=[email],
             )
