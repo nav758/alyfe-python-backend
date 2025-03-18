@@ -675,3 +675,5 @@ class MessageReceiverByIdView(APIView):
 
 #         except Exception as e:
 #             return json_response(success=False, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, message= ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+

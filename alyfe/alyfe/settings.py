@@ -221,3 +221,23 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # APPLE_CLIENT_ID = 'your_apple_client_id'
 # APPLE_CLIENT_SECRET = 'your_apple_client_secret'
 # APPLE_REDIRECT_URI = 'your_apple_redirect_uri'
+
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'file': {
+            'level': 'DEBUG',
+            'class': 'logging.FileHandler',
+            'filename': 'debug.log',  # Log file will be created in the root directory
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['file'],
+            'level': 'DEBUG',
+            'propagate': True,
+        },
+    },
+}
