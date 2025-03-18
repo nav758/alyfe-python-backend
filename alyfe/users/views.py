@@ -645,6 +645,7 @@ class SocialLoginView(APIView):
                     "access_token": tokens.get("access_token"),
                     "refresh_token": tokens.get("refresh_token"),
                 }
+                print("Response Data : ", response_data)
                 return json_response(
                     status_code=status.HTTP_200_OK,
                     result=response_data,
