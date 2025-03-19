@@ -518,7 +518,7 @@ class SocialLoginView(APIView):
             if email:
                 accept_request(email=email)
 
-            # with transaction.atomic():
+            with transaction.atomic():
                 user_data = None
 
                 user_data = User.objects.filter(
