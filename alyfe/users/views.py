@@ -40,9 +40,12 @@ from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from socials.models import *
+import logging
 
 load_dotenv()
 
+# Configure logging
+logger = logging.getLogger(__name__)
 
 def send_sms(to_phone_number, message):
     account_sid = os.getenv("TWILIO_ACCOUNT_SID")
@@ -481,6 +484,9 @@ class SocialLoginView(APIView):
 
     def post(self, request):
         try:
+            # Log the incoming request data
+            logger.info(f"Request Data: {request.data}")
+            print("Request Data : ", request.data)
             data = request.data
             email = data.get("email")
             fullname = data.get("fullname")
@@ -506,12 +512,13 @@ class SocialLoginView(APIView):
             if validation_response := CheckValidations.check_missing_fields(
                 required_fields
             ):
+                logger.warning(f"Validation Failed: {validation_response.data}")
                 return validation_response
 
             if email:
                 accept_request(email=email)
 
-            with transaction.atomic():
+            # with transaction.atomic():
                 user_data = None
 
                 user_data = User.objects.filter(
@@ -539,9 +546,9 @@ class SocialLoginView(APIView):
                         last_login=timezone.now(),
                     )
 
-
                 tokens = get_tokens(user_data)
                 if not tokens:
+                    logger.error("Token generation failed")
                     return json_response(
                         success=False,
                         message="Failed to generate tokens",
@@ -575,6 +582,7 @@ class SocialLoginView(APIView):
                         user_device_serializer = UserDeviceSerializer(data=device_data)
 
                         if not user_device_serializer.is_valid():
+                            logger.warning(f"Invalid Device Data: {user_device_serializer.errors}")
                             return json_response(
                                 success=False,
                                 message="Invalid device data",
@@ -593,7 +601,6 @@ class SocialLoginView(APIView):
                             # Update the existing session with new tokens
                             existing_session.access_token = tokens.get("access_token")
                             existing_session.refresh_token = tokens.get("refresh_token")
-                            # existing_session.last_login = timezone.now()
                             existing_session.save()
                         else:
                             # Create a new session if not found
@@ -613,6 +620,7 @@ class SocialLoginView(APIView):
                             if session_serializer.is_valid():
                                 session_serializer.save()
                             else:
+                                logger.warning(f"Invalid Session Data: {session_serializer.errors}")
                                 return json_response(
                                     success=False,
                                     message="Session not valid",
@@ -622,12 +630,14 @@ class SocialLoginView(APIView):
                                 )
 
                 except Exception as e:
+                    logger.error(f"Error processing device data: {str(e)}")
                     return json_response(
                         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                         success=False,
                         message="Something went wrong",
                         error=str(e),
                     )
+
                 response_data = {
                     "id": user_data.id,
                     "fullname": user_data.fullname,
@@ -645,14 +655,18 @@ class SocialLoginView(APIView):
                     "access_token": tokens.get("access_token"),
                     "refresh_token": tokens.get("refresh_token"),
                 }
-                print("Response Data : ", response_data)
-                return json_response(
+                logger.info(f"Response Data: {response_data}")
+                
+                response_result = json_response(
                     status_code=status.HTTP_200_OK,
                     result=response_data,
                     success=True,
                     message="Login successful",
                 )
+                print("Response : ", response_result.data)
+                return response_result
         except Exception as e:
+            logger.error(f"Unexpected Error: {str(e)}")
             return json_response(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,

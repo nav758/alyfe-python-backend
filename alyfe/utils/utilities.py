@@ -9,6 +9,8 @@ from django.core.exceptions import ValidationError
 
 
 def json_response(status_code, success=True, result={}, message="", error=None):
+    
+    
     return Response({
         "success": success,
         "status": status_code,
