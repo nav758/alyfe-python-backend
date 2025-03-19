@@ -8,6 +8,7 @@ from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
 from .models import *
 from .serializers import *
 from django.db import transaction
+from django.utils import timezone
 
 # Create your views here.
 
@@ -88,7 +89,7 @@ class InviteMemberView(APIView):
 
                 send_mail(
                     subject="invitation link",
-                    message=f"link",
+                    message=f"link-",
                     from_email="shivam.kushwaha@appventurez.com",
                     recipient_list=[receiver_mail],
                 )
@@ -179,6 +180,23 @@ class MemberView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+        
+
+def delete_member(email):
+    try:
+        try:
+            members = FamilyMember.objects.filter(receiver_mail=email)
+            members.delete()
+            # bulk_delete()
+        except:
+            pass
+    except Exception as e:
+        return json_response(
+            success=False,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message=ErrorConst.SOMETHING_WENT_WRONG,
+            error=str(e),
+        )
 
 
 class MessageView(APIView):
@@ -195,7 +213,8 @@ class MessageView(APIView):
 
             if not message.exists():
                 return json_response(
-                    status_code=status.HTTP_404_NOT_FOUND,
+                    success= True,
+                    status_code=status.HTTP_200_OK,
                     message="You've got no messages",
                     error="You've got no messages",
                 )
@@ -210,6 +229,7 @@ class MessageView(APIView):
 
                 if not message_receiver.exists():
                     return json_response(
+                        success=False,
                         status_code=status.HTTP_404_NOT_FOUND,
                         message="You've got no messages",
                         error="You've got no messages",
@@ -225,8 +245,8 @@ class MessageView(APIView):
                         return json_response(
                             success=False,
                             status_code=status.HTTP_404_NOT_FOUND,
-                            message="receiver_mail not found",
-                            error="receiver_mail not found",
+                            message="receiver not found",
+                            error="receiver not found",
                         )
 
                     try:
@@ -235,8 +255,8 @@ class MessageView(APIView):
                         return json_response(
                             success=False,
                             status_code=status.HTTP_404_NOT_FOUND,
-                            message="Member not found",
-                            error=f"Member not found",
+                            message="receiver not found",
+                            error=f"receiver not found",
                         )
 
                     try:
@@ -305,6 +325,24 @@ class MessageView(APIView):
                     required_fields=required_fields
                 ):
                     return validation_response
+                
+                # if scheduled_date_time:
+                #     try:
+                #         scheduled_dt = datetime.strptime(scheduled_date_time, "%Y-%m-%dT%H:%M:%S")
+                #         if scheduled_dt <= datetime.now():
+                #             return json_response(
+                #                 success=False,
+                #                 status_code=status.HTTP_400_BAD_REQUEST,
+                #                 message="Invalid scheduled date/time",
+                #                 error="scheduled_date_time must be in the future"
+                #             )
+                #     except ValueError:
+                #         return json_response(
+                #             success=False,
+                #             status_code=status.HTTP_400_BAD_REQUEST,
+                #             message="Invalid date format",
+                #             error="scheduled_date_time should be in the format 'YYYY-MM-DDTHH:MM:SS'"
+                #         )
 
                 message_data = {
                     "sender_id": user.id,
@@ -323,8 +361,19 @@ class MessageView(APIView):
 
                     for receiver in message_receivers:
 
+                        receiver_id = receiver["receiver_id"]
+
+                        try:
+                            receiver_user = User.objects.get(id = receiver_id)
+                        except:
+                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
+
+                        # member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
+                        # if not member:
+                        #     return json_response(success=False)
+
                         receiver_data = {
-                            "receiver_id": receiver["receiver_id"],
+                            "receiver_id": receiver_id,
                             "message_id": message_id,
                         }
 
@@ -374,6 +423,7 @@ class MessageViewById(APIView):
             message = Messages.objects.get(pk=id)
             if not message:
                 return json_response(
+                    success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="You've got no messages",
                     error="You've got no messages",
@@ -385,6 +435,7 @@ class MessageViewById(APIView):
 
             if not message_receiver.exists():
                 return json_response(
+                    success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="You've got no messages",
                     error="You've got no messages",
@@ -459,14 +510,17 @@ class MessageForMeView(APIView):
         try:
             user = request.cur_user
 
+            current_date_time = timezone.now()
+
             message_receivers = MessageReceivers.objects.filter(receiver_id=user.id)
 
             message_ids = message_receivers.values_list("message_id", flat=True)
-            message = Messages.objects.filter(id__in=message_ids)
+            message = Messages.objects.filter(id__in=message_ids, scheduled_date_time__lte = current_date_time)
 
             if not message.exists():
                 return json_response(
-                    status_code=status.HTTP_404_NOT_FOUND,
+                    success= True,
+                    status_code=status.HTTP_200_OK,
                     message="You've got no messages",
                     error="You've got no messages",
                 )
@@ -517,6 +571,73 @@ class MessageForMeView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+        
+        
+class MessageForMeByIdView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    
+    def get(self, request, id):
+        try:
+            user = request.cur_user
+
+            current_date_time = timezone.now()
+
+            message = Messages.objects.get(pk= id, scheduled_date_time__lte = current_date_time)
+
+            if not message:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="message not found or locked",
+                    error="message not found or locked",
+                )
+
+            message_serializer = MessageSerializer(message)
+
+            message = message_serializer.data
+            sender_id = message["sender_id"]
+
+            try:
+                sender = User.objects.get(id=sender_id)
+            except User.DoesNotExist:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="sender not found",
+                    error=f"sender not found",
+                )
+
+            try:
+                member = FamilyMember.objects.get(
+                    sender_id=user.id, receiver_mail=sender.email
+                )
+            except FamilyMember.DoesNotExist:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="relation not found",
+                    error=f"relation not found",
+                )
+
+            message["sender_fullname"] = sender.fullname
+            message["sender_profile_pic_url"] = sender.profile_pic_url
+            message["relation"] = member.relation
+            message.pop("on_date")
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="messages fetched",
+                result=message_serializer.data,
+            )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
 
 
 class MessageReceiverView(APIView):
@@ -540,8 +661,8 @@ class MessageReceiverView(APIView):
             if not message_receiver:
                 return json_response(
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="You've got no messages",
-                    error="You've got no messages",
+                    message="messages not found",
+                    error="messages not found",
                 )
 
             data = {"message_id": message_id, "receiver_id": receiver_id}
@@ -607,6 +728,8 @@ class MessageReceiverByIdView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+        
+
 
 
 # class SubscriptionsPlansView(APIView):

@@ -66,3 +66,5 @@ class SocialConst:
     FAMILY_MEMBERS_NOT_FOUND= "members not found"
     MEMBER_NOT_FOUND= "member not found"
     MEMBERS_FETCHED= "member fetched"
+    NO_MESSAGES="You've got no messages"
+    MESSAGE_FETCHED="messages fetched"
