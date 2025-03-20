@@ -13,4 +13,5 @@ urlpatterns = [
     path('user/delete/', UserDeleteView.as_view(), name='user-delete'),
     path('messages/list/', MessagelogView.as_view(), name='message-list'),
     path('receiver/list/', MessagesharedView.as_view(), name='receiver-list'),
+    path('message/', MessageDetailView.as_view(), name='message-detail'),
 ]
