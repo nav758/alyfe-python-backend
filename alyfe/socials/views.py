@@ -585,10 +585,12 @@ class MessageForMeView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
+            print(user.id)
 
             current_date_time = timezone.now()
 
             message_receivers = MessageReceivers.objects.filter(receiver_id=user.id)
+            print(message_receivers)
             if not message_receivers.exists():
                 return json_response(
                     success= True,
@@ -598,7 +600,10 @@ class MessageForMeView(APIView):
                 )
 
             message_ids = message_receivers.values_list("message_id", flat=True)
+            print(message_ids)
+            
             message = Messages.objects.filter(id__in=message_ids, scheduled_date_time__lte = current_date_time)
+            print(message)
 
             if not message.exists():
                 return json_response(
@@ -623,21 +628,21 @@ class MessageForMeView(APIView):
                         error=f"sender not found",
                     )
 
-                try:
-                    member = FamilyMember.objects.get(
-                        sender_id=user.id, receiver_mail=sender.email
-                    )
-                except FamilyMember.DoesNotExist:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="relation not found",
-                        error=f"relation not found",
-                    )
+                # try:
+                #     member = FamilyMember.objects.get(
+                #         sender_id=user.id, receiver_mail=sender.email
+                #     )
+                # except FamilyMember.DoesNotExist:
+                #     return json_response(
+                #         success=False,
+                #         status_code=status.HTTP_404_NOT_FOUND,
+                #         message="relation not found",
+                #         error=f"relation not found",
+                #     )
 
                 message["sender_fullname"] = sender.fullname
                 message["sender_profile_pic_url"] = sender.profile_pic_url
-                message["relation"] = member.relation
+                # message["relation"] = member.relation
                 message.pop("on_date")
 
             return json_response(
@@ -665,14 +670,24 @@ class MessageForMeByIdView(APIView):
 
             current_date_time = timezone.now()
 
-            message = Messages.objects.get(pk= id, scheduled_date_time__lte = current_date_time)
-
-            if not message:
+            try:
+                message = Messages.objects.get(pk= id, scheduled_date_time__lte = current_date_time)
+            except:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="message not found or locked",
                     error="message not found or locked",
+                )
+            
+            try:
+                message_receivers = MessageReceivers.objects.get(message_id=id, receiver_id=user.id)
+            except:
+                return json_response(
+                    success= True,
+                    status_code=status.HTTP_200_OK,
+                    message="You dont have access of this message",
+                    error="You dont have access of this message",
                 )
 
             message_serializer = MessageSerializer(message)
@@ -690,21 +705,21 @@ class MessageForMeByIdView(APIView):
                     error=f"sender not found",
                 )
 
-            try:
-                member = FamilyMember.objects.get(
-                    sender_id=user.id, receiver_mail=sender.email
-                )
-            except FamilyMember.DoesNotExist:
-                return json_response(
-                    success=False,
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    message="relation not found",
-                    error=f"relation not found",
-                )
+            # try:
+            #     member = FamilyMember.objects.get(
+            #         sender_id=user.id, receiver_mail=sender.email
+            #     )
+            # except FamilyMember.DoesNotExist:
+            #     return json_response(
+            #         success=False,
+            #         status_code=status.HTTP_404_NOT_FOUND,
+            #         message="relation not found",
+            #         error=f"relation not found",
+            #     )
 
             message["sender_fullname"] = sender.fullname
             message["sender_profile_pic_url"] = sender.profile_pic_url
-            message["relation"] = member.relation
+            # message["relation"] = member.relation
             message.pop("on_date")
 
             return json_response(
