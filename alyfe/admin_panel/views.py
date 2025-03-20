@@ -584,6 +584,18 @@ class MessagesharedView(APIView):
                     message="message_id is required",
                 )
             try:
+                message = Messages.objects.get(id=message_id)
+                sender_id =  str(message.sender_id.id)
+                
+            except Messages.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="Message not found",
+                )
+            
+            try:
                 shared = MessageReceivers.objects.filter(message_id=message_id)
             except MessageReceivers.DoesNotExist:
                 return json_response(
@@ -592,25 +604,68 @@ class MessagesharedView(APIView):
                     result={},
                     message="Message not found",
                 )
-                print(shared)
             for s in shared:
-                print(s.receiver_id)
-            response_data =[
-                {
-                    "receiver_name": s.receiver_id.fullname,
-                    "receiver_email": s.receiver_id.email,
-                    "receiver_phone_no": s.receiver_id.phone_no,
-                    "receiver_role": s.receiver_id.role,
-                    "receiver_status": s.receiver_id.status,
-                    "receiver_created_at": s.receiver_id.created_at,
-                    "receiver_updated_at": s.receiver_id.updated_at,
-                }
+                receiver_id_mail = s.receiver_id.email
+                # print(receiver_id_mail)
+                print(receiver_id_mail, "shivam54367@gmail.com")
+                relation = FamilyMember.objects.filter(receiver_mail=receiver_id_mail, sender_id=sender_id)
+                print(relation)
+                
+                response_data =[
+                    {
+                        "receiver_name": s.receiver_id.fullname,
+                        "receiver_relation": relation[0].relation,
+                        "receiver_email": s.receiver_id.email,
+                        "receiver_phone_no": s.receiver_id.phone_no,
+                        "receiver_role": s.receiver_id.role,
+                        "receiver_status": s.receiver_id.status,
+                        "receiver_created_at": s.receiver_id.created_at,
+                        "receiver_updated_at": s.receiver_id.updated_at,
+                    }
                 for s in shared
             ]
             return json_response(
                 status_code=status.HTTP_200_OK,
                 result=response_data,
                 message="Message shared details fetched successfully",
+            )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message="Something went wrong",
+                error=str(e),
+            )
+            
+class MessageDetailView(APIView):    
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        try:
+            id = request.query_params.get("message_id")
+            if not id:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="message_id is required",
+                )
+            try:
+                message = Messages.objects.get(id=id)
+            except Messages.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="Message not found",
+                )
+            message_serializer = MessageSerializer(message)
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                result=message_serializer.data,
+                message="Message details fetched successfully",
             )
         except Exception as e:
             return json_response(

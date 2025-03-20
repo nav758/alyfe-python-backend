@@ -732,7 +732,7 @@ class MobileLoginView(APIView):
             )
 
             phone_no = f"{country_code}{phone_no}"
-            send_sms(phone_no, f"Your OTP is: {otp}")
+            # send_sms(phone_no, f"Your OTP is: {otp}")
 
             # Generate a JWT token
             refresh = RefreshToken.for_user(user)
@@ -956,7 +956,7 @@ class GenerateOTPView(APIView):
             )
         elif delivery_method == "sms":
             phone_no = f"{country_code}{phone_no}"
-            send_sms(phone_no, f"Your OTP is: {otp}")
+            # send_sms(phone_no, f"Your OTP is: {otp}")
 
         # Generate a JWT token
         refresh = RefreshToken.for_user(user)
