@@ -78,10 +78,10 @@ class MessageReceivers(common_model):
         ordering = ['-created_at']
 
 
-# class NotificationType(models.TextChoices):
-#     FRIEND_REQUEST = 'friend-request'
-#     NEW_MESSAGE = 'new-message'
-#     MESSAGE_UNLOCKED = 'message-unlocked'
+class NotificationType(models.TextChoices):
+    FRIEND_REQUEST = 'friend-request'
+    NEW_MESSAGE = 'new-message'
+    MESSAGE_UNLOCKED = 'message-unlocked'
 
 
 # class Notification(common_model):

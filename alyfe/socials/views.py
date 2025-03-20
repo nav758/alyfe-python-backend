@@ -198,6 +198,58 @@ def delete_member(email):
             error=str(e),
         )
 
+# from django.db import models
+# from django.contrib.auth.models import User
+
+# class Messages(models.Model):
+#     sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id')
+#     title = models.CharField(max_length=100)
+#     desc = models.TextField()
+#     event_type = models.CharField(choices=EventType.choices)
+#     media_url = models.JSONField(null=True, blank=True)  # JSONField for media URL
+#     scheduled_date_time = models.DateTimeField()
+#     on_date = models.BooleanField(default=True)
+#     upon_passing = models.BooleanField(default=False)
+
+#     class Meta:
+#         db_table = 'messages'
+#         ordering = ['-created_at']
+
+
+# from rest_framework import serializers
+# from .models import Messages
+
+# class MediaURLValidator(serializers.JSONField):
+#     def to_internal_value(self, data):
+#         # Ensure that 'data' is a list of dictionaries with specific fields
+#         if isinstance(data, list):
+#             for item in data:
+#                 if not isinstance(item, dict):
+#                     raise serializers.ValidationError("Each item in media_url must be a dictionary.")
+#                 if 'url' not in item:
+#                     raise serializers.ValidationError("Each item in media_url must contain a 'url' key.")
+#                 if 'type' not in item:
+#                     raise serializers.ValidationError("Each item in media_url must contain a 'type' key.")
+#                 if 'size' not in item:
+#                     raise serializers.ValidationError("Each item in media_url must contain a 'size' key.")
+#         else:
+#             raise serializers.ValidationError("media_url must be a list.")
+        
+#         return super().to_internal_value(data)
+
+
+# class MessagesSerializer(serializers.ModelSerializer):
+#     media_url = MediaURLValidator(required=False, allow_null=True)
+
+#     class Meta:
+#         model = Messages
+#         fields = ['sender_id', 'title', 'desc', 'event_type', 'media_url', 'scheduled_date_time', 'on_date', 'upon_passing']
+
+#     def validate_scheduled_date_time(self, value):
+#         if value <= datetime.now():
+#             raise serializers.ValidationError("scheduled_date_time must be in the future.")
+#         return value
+
 
 class MessageView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -205,7 +257,6 @@ class MessageView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            print(user.id)
 
             message = Messages.objects.filter(
                 sender_id=user.id
@@ -244,9 +295,9 @@ class MessageView(APIView):
                     if not receiver_id:
                         return json_response(
                             success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message="receiver not found",
-                            error="receiver not found",
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            message="receiver_id is missing",
+                            error="receiver_id is missing",
                         )
 
                     try:
@@ -314,7 +365,7 @@ class MessageView(APIView):
                     "title": title,
                     "desc": desc,
                     "event_type": event_type,
-                    "media_url": media_url,
+                    # "media_url": media_url,
                     "scheduled_date_time": scheduled_date_time,
                     # "on_date": on_date,
                     # "upon_passing": upon_passing,
@@ -353,6 +404,38 @@ class MessageView(APIView):
                     "scheduled_date_time": scheduled_date_time,
                 }
 
+                if not message_receivers:
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message="message_receivers is required and cannot be empty",
+                        error="message_receivers must contain at least one receiver",
+                    )
+
+                for receiver in message_receivers:
+
+                        receiver_id = receiver.get("receiver_id")
+
+                        if not receiver_id:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                message="receiver_id is missing",
+                                error="receiver_id is missing",
+                            )
+
+                        try:
+                            receiver_user = User.objects.get(id = receiver_id)
+                        except:
+                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
+                        
+                        try:
+                            member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
+                        except:
+                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message= f"Receiver {receiver_user.fullname} is not a family member", error=f"Receiver {receiver_user.fullname} is not a family member")
+
+                        
+
                 message_serializer = MessageSerializer(data=message_data)
                 if message_serializer.is_valid():
                     message_serializer.save()
@@ -361,19 +444,11 @@ class MessageView(APIView):
 
                     for receiver in message_receivers:
 
-                        receiver_id = receiver["receiver_id"]
-
-                        try:
-                            receiver_user = User.objects.get(id = receiver_id)
-                        except:
-                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
-
-                        # member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
-                        # if not member:
-                        #     return json_response(success=False)
+                        # receiver_id = receiver["receiver_id"]
+                        receivers_id = receiver.get("receiver_id")
 
                         receiver_data = {
-                            "receiver_id": receiver_id,
+                            "receiver_id": receivers_id,
                             "message_id": message_id,
                         }
 
@@ -420,8 +495,9 @@ class MessageViewById(APIView):
     def get(self, request, id):
         try:
             user = request.cur_user
-            message = Messages.objects.get(pk=id)
-            if not message:
+            try:
+                message = Messages.objects.get(pk=id)
+            except:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -513,6 +589,13 @@ class MessageForMeView(APIView):
             current_date_time = timezone.now()
 
             message_receivers = MessageReceivers.objects.filter(receiver_id=user.id)
+            if not message_receivers.exists():
+                return json_response(
+                    success= True,
+                    status_code=status.HTTP_200_OK,
+                    message="You've got no messages",
+                    error="You've got no messages",
+                )
 
             message_ids = message_receivers.values_list("message_id", flat=True)
             message = Messages.objects.filter(id__in=message_ids, scheduled_date_time__lte = current_date_time)
@@ -656,9 +739,9 @@ class MessageReceiverView(APIView):
             ):
                 return validation_response
 
-            message_receiver = Messages.objects.get(id=message_id)
+            receiver_message = Messages.objects.get(id=message_id)
 
-            if not message_receiver:
+            if not receiver_message:
                 return json_response(
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="messages not found",
