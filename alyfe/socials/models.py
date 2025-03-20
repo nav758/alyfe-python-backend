@@ -78,12 +78,24 @@ class MessageReceivers(common_model):
         ordering = ['-created_at']
 
 
+class NotificationType(models.TextChoices):
+    FRIEND_REQUEST = 'friend-request'
+    NEW_MESSAGE = 'new-message'
+    MESSAGE_UNLOCKED = 'message-unlocked'
+
+
+# class Notification(common_model):
+    # user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
+    # notification_type = models.CharField(choices=NotificationType.choices)
+    # body = models.TextField()
+
+
 # subscription model
 
 # class SubscriptionPlans(common_model):
 
 #     plan_type = models.CharField(max_length=50)
-#     plan_price = models.FloatField()
+#     plan_price = models.DecimalField(max_digits=4, decimal_places=2)
 #     plan_duration = models.IntegerField()
 
 #     class Meta:
