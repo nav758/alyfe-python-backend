@@ -156,15 +156,22 @@ class MemberView(APIView):
                         message="receiver_mail not found",
                         error="receiver_mail not found",
                     )
+                
+                receiver_user = User.objects.get(email= email)
 
                 user = user_dict.get(email)
                 if not user:
                     member_data.remove(member)
                     continue
-
+                
+                member.pop("id")
+                member["id"] = receiver_user.id
                 member["profile_pic_url"] = user.profile_pic_url
                 member["fullname"] = user.fullname
                 member.pop("receiver_mail", None)
+                
+                print(member)
+
 
             return json_response(
                 success=True,
@@ -278,60 +285,53 @@ class MessageView(APIView):
                     message_id=item["id"]
                 )
 
-                if not message_receiver.exists():
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="You've got no messages",
-                        error="You've got no messages",
+                if message_receiver:
+                    message_receiver_serializer = MessageReceiversSerializer(
+                        message_receiver, many=True
                     )
 
-                message_receiver_serializer = MessageReceiversSerializer(
-                    message_receiver, many=True
-                )
+                    for receiver in message_receiver_serializer.data:
+                        receiver_id = receiver["receiver_id"]
+                        if not receiver_id:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                message="receiver_id is missing",
+                                error="receiver_id is missing",
+                            )
 
-                for receiver in message_receiver_serializer.data:
-                    receiver_id = receiver["receiver_id"]
-                    if not receiver_id:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            message="receiver_id is missing",
-                            error="receiver_id is missing",
-                        )
+                        try:
+                            receiver_user = User.objects.get(id=receiver_id)
+                        except User.DoesNotExist:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_404_NOT_FOUND,
+                                message="receiver not found",
+                                error=f"receiver not found",
+                            )
 
-                    try:
-                        receiver_user = User.objects.get(id=receiver_id)
-                    except User.DoesNotExist:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message="receiver not found",
-                            error=f"receiver not found",
-                        )
+                        try:
+                            member = FamilyMember.objects.get(
+                                sender_id=user.id, receiver_mail=receiver_user.email
+                            )
+                        except FamilyMember.DoesNotExist:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_404_NOT_FOUND,
+                                message="relation not found",
+                                error=f"relation not found",
+                            )
 
-                    try:
-                        member = FamilyMember.objects.get(
-                            sender_id=user.id, receiver_mail=receiver_user.email
-                        )
-                    except FamilyMember.DoesNotExist:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message="relation not found",
-                            error=f"relation not found",
-                        )
+                        receiver["profile_pic_url"] = receiver_user.profile_pic_url
+                        receiver["fullname"] = receiver_user.fullname
+                        receiver["relation"] = member.relation
+                        receiver.pop("receiver_mail", None)
 
-                    receiver["profile_pic_url"] = receiver_user.profile_pic_url
-                    receiver["fullname"] = receiver_user.fullname
-                    receiver["relation"] = member.relation
-                    receiver.pop("receiver_mail", None)
+                    item["receivers"] = message_receiver_serializer.data
 
-                item["receivers"] = message_receiver_serializer.data
-
-                item.pop("on_date", None)
-                item.pop("sender_id", None)
-                # item.pop('media_url', None)
+                    item.pop("on_date", None)
+                    item.pop("sender_id", None)
+                    # item.pop('media_url', None)
 
             return json_response(
                 success=True,
@@ -352,6 +352,8 @@ class MessageView(APIView):
         try:
             with transaction.atomic():
                 user = request.cur_user
+                print(user)
+                print(user.id)
                 title = request.data.get("title")
                 desc = request.data.get("desc")
                 event_type = request.data.get("event_type")
@@ -359,7 +361,7 @@ class MessageView(APIView):
                 scheduled_date_time = request.data.get("scheduled_date_time")
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing")
-                message_receivers = request.data.get("message_receivers")
+                message_receivers = request.data.get("message_receivers", None)
 
                 required_fields = {
                     "title": title,
@@ -369,7 +371,7 @@ class MessageView(APIView):
                     "scheduled_date_time": scheduled_date_time,
                     # "on_date": on_date,
                     # "upon_passing": upon_passing,
-                    "message_receivers": message_receivers,
+                    # "message_receivers": message_receivers,
                 }
 
                 if validation_response := CheckValidations.check_missing_fields(
@@ -404,35 +406,36 @@ class MessageView(APIView):
                     "scheduled_date_time": scheduled_date_time,
                 }
 
-                if not message_receivers:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        message="message_receivers is required and cannot be empty",
-                        error="message_receivers must contain at least one receiver",
-                    )
+                # if not message_receivers:
+                #     return json_response(
+                #         success=False,
+                #         status_code=status.HTTP_400_BAD_REQUEST,
+                #         message="message_receivers is required and cannot be empty",
+                #         error="message_receivers must contain at least one receiver",
+                #     )
 
-                for receiver in message_receivers:
+                if message_receivers:
+                    for receiver in message_receivers:
 
-                        receiver_id = receiver.get("receiver_id")
+                            receiver_id = receiver.get("receiver_id")
 
-                        if not receiver_id:
-                            return json_response(
-                                success=False,
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                message="receiver_id is missing",
-                                error="receiver_id is missing",
-                            )
+                            if not receiver_id:
+                                return json_response(
+                                    success=False,
+                                    status_code=status.HTTP_400_BAD_REQUEST,
+                                    message="receiver_id is missing",
+                                    error="receiver_id is missing",
+                                )
 
-                        try:
-                            receiver_user = User.objects.get(id = receiver_id)
-                        except:
-                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
-                        
-                        try:
-                            member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
-                        except:
-                            return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message= f"Receiver {receiver_user.fullname} is not a family member", error=f"Receiver {receiver_user.fullname} is not a family member")
+                            try:
+                                receiver_user = User.objects.get(id = receiver_id)
+                            except:
+                                return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
+                            
+                            try:
+                                member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
+                            except:
+                                return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message= f"Receiver {receiver_user.fullname} is not a family member", error=f"Receiver {receiver_user.fullname} is not a family member")
 
                         
 
@@ -442,29 +445,31 @@ class MessageView(APIView):
 
                     message_id = message_serializer.data.get("id")
 
-                    for receiver in message_receivers:
 
-                        # receiver_id = receiver["receiver_id"]
-                        receivers_id = receiver.get("receiver_id")
+                    if message_receivers:
+                        for receiver in message_receivers:
 
-                        receiver_data = {
-                            "receiver_id": receivers_id,
-                            "message_id": message_id,
-                        }
+                            # receiver_id = receiver["receiver_id"]
+                            receivers_id = receiver.get("receiver_id")
 
-                        message_receiver_serializer = MessageReceiversSerializer(
-                            data=receiver_data
-                        )
+                            receiver_data = {
+                                "receiver_id": receivers_id,
+                                "message_id": message_id,
+                            }
 
-                        if message_receiver_serializer.is_valid():
-                            message_receiver_serializer.save()
-                        else:
-                            return json_response(
-                                success=False,
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                message=message_receiver_serializer.errors,
-                                error=message_receiver_serializer.errors,
+                            message_receiver_serializer = MessageReceiversSerializer(
+                                data=receiver_data
                             )
+
+                            if message_receiver_serializer.is_valid():
+                                message_receiver_serializer.save()
+                            else:
+                                return json_response(
+                                    success=False,
+                                    status_code=status.HTTP_400_BAD_REQUEST,
+                                    message=message_receiver_serializer.errors,
+                                    error=message_receiver_serializer.errors,
+                                )
 
                     return json_response(
                         success=True,
@@ -509,60 +514,64 @@ class MessageViewById(APIView):
 
             message_receiver = MessageReceivers.objects.filter(message_id=message.id)
 
-            if not message_receiver.exists():
-                return json_response(
-                    success=False,
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    message="You've got no messages",
-                    error="You've got no messages",
+            if message_receiver:
+
+                message_receiver_serializer = MessageReceiversSerializer(
+                    message_receiver, many=True
                 )
 
-            message_receiver_serializer = MessageReceiversSerializer(
-                message_receiver, many=True
+                for receiver in message_receiver_serializer.data:
+                    receiver_id = receiver["receiver_id"]
+                    if not receiver_id:
+                        return json_response(
+                            success=False,
+                            status_code=status.HTTP_404_NOT_FOUND,
+                            message="receiver_mail not found",
+                            error="receiver_mail not found",
+                        )
+
+                    try:
+                        receiver_user = User.objects.get(id=receiver_id)
+                    except User.DoesNotExist:
+                        return json_response(
+                            success=False,
+                            status_code=status.HTTP_404_NOT_FOUND,
+                            message="Member not found",
+                            error=f"Member not found",
+                        )
+
+                    try:
+                        member = FamilyMember.objects.get(
+                            sender_id=user.id, receiver_mail=receiver_user.email
+                        )
+                    except FamilyMember.DoesNotExist:
+                        return json_response(
+                            success=False,
+                            status_code=status.HTTP_404_NOT_FOUND,
+                            message="relation not found",
+                            error=f"relation not found",
+                        )
+
+                    receiver["profile_pic_url"] = receiver_user.profile_pic_url
+                    receiver["fullname"] = receiver_user.fullname
+                    receiver["relation"] = member.relation
+                    receiver.pop("receiver_mail", None)
+
+                result_data = {
+                    "message": message_serializer.data,
+                    "receivers": message_receiver_serializer.data,
+                }
+
+                return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="messages fetched",
+                result=result_data,
             )
-
-            for receiver in message_receiver_serializer.data:
-                receiver_id = receiver["receiver_id"]
-                if not receiver_id:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="receiver_mail not found",
-                        error="receiver_mail not found",
-                    )
-
-                try:
-                    receiver_user = User.objects.get(id=receiver_id)
-                except User.DoesNotExist:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="Member not found",
-                        error=f"Member not found",
-                    )
-
-                try:
-                    member = FamilyMember.objects.get(
-                        sender_id=user.id, receiver_mail=receiver_user.email
-                    )
-                except FamilyMember.DoesNotExist:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="relation not found",
-                        error=f"relation not found",
-                    )
-
-                receiver["profile_pic_url"] = receiver_user.profile_pic_url
-                receiver["fullname"] = receiver_user.fullname
-                receiver["relation"] = member.relation
-                receiver.pop("receiver_mail", None)
 
             result_data = {
                 "message": message_serializer.data,
-                "receivers": message_receiver_serializer.data,
             }
-
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
