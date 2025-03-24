@@ -1,6 +1,7 @@
 from users.models import *
 from socials.models import *
 from socials.serializers import *
+from subscription_app.models import *
 from utils.utilities import *
 from utils.constantsMessages import *
 from rest_framework import status
@@ -219,10 +220,14 @@ class UserDetailViewBYUserId(APIView):
                     ).count()
                 except Exception as e:
                     total_shared_messages = 0
-                # try:
-                #     subscription = Subscription.objects.get(user_id=user_id)
-                # except Exception as e:
-                #     subscription = None
+
+                try:
+                    subscription = Subscriptions.objects.get(user_id=user_id)
+                    subscription_plan = SubscriptionPlans.objects.get(
+                        id=subscription.plan_id
+                    )
+                except Exception as e:
+                    subscription = None
 
                 user_data = {
                     "id": user.id,
@@ -232,9 +237,9 @@ class UserDetailViewBYUserId(APIView):
                     "role": user.role,
                     "status": user.status,
                     "total_shared_messages": total_shared_messages,
-                    "subscription_plan": "No Subscription Plan",
-                    "expiry_date": "No Subscription Plan",
-                    "purchase_on": "No Subscription Plan",
+                    "subscription_plan": subscription_plan.plan_type if subscription else "No Subscription",
+                    "expiry_date": subscription.end_date if subscription else "No Subscription",
+                    "purchase_on": subscription.start_date if subscription else "No Subscription",
                     "created_at": user.created_at,
                     "updated_at": user.updated_at,
                 }
@@ -485,90 +490,7 @@ class MessagelogView(APIView):
                 "message": "Something went wrong",
                 "error": str(e),
             }
-            return Response(error_response)
-class MessagelogView(APIView):
-    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
-    permission_classes = [IsAdmin]
-
-    def get(self, request):
-        try:
-            # Extract query parameters
-            start_date = request.query_params.get("start_date")
-            end_date = request.query_params.get("end_date")
-            search_query = request.query_params.get("search", "")
-            page_number = int(request.query_params.get("page", 1))
-            limit = int(request.query_params.get("limit", 10))
-
-            # Base query: Filter out deleted messages and order by creation time
-            messages_data = Messages.objects.filter(deleted_at=None).order_by("-created_at")
-            
-            
-
-            # Apply date range filter
-            if start_date:
-                start_date = datetime.strptime(start_date, "%Y-%m-%d").date()
-                messages_data = messages_data.filter(created_at__date__gte=start_date)
-            if end_date:
-                end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
-                messages_data = messages_data.filter(created_at__date__lte=end_date)
-            if search_query:
-                messages_data = messages_data.filter(
-                    Q(title__icontains=search_query)
-                    | Q(desc__icontains=search_query)
-                    | Q(event_type__icontains=search_query)
-                    | Q(sender_id__fullname__icontains=search_query)  # Filter by sender's fullname
-                )
-
-
-            # Paginate the queryset
-            paginator = Paginator(messages_data, limit)
-            page_obj = paginator.get_page(page_number)
-
-            # Manually construct the response data
-            rows = []
-            for message in page_obj:
-                
-                rows.append({
-                    "id": str(message.id),
-                    "upload_date": message.created_at.strftime("%d-%m-%Y"),
-                    "title": message.title,
-                    "desc": message.desc,
-                    "event_type": message.event_type,
-                    "media_url": message.media_url,
-                    "scheduled_date_time": message.scheduled_date_time.isoformat(),
-                    "sender_name": message.sender_id.fullname, 
-                    "sender_email": message.sender_id.email,  
-                    "sender_id": message.sender_id.id,                                     
-                })
-                
-                
-            
-
-            # Custom response structure
-            response_data = {
-                "status_code": status.HTTP_200_OK,
-                "success": True,
-                "result": {
-                    "rows": rows,
-                    "count": paginator.count,
-                },
-                "message": "Messages list fetched successfully",
-                "error": "",
-            }
-
-            return Response(response_data)
-
-        except Exception as e:
-            # Error response structure
-            error_response = {
-                "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
-                "success": False,
-                "result": {},
-                "message": "Something went wrong",
-                "error": str(e),
-            }
-            return Response(error_response)
-        
+            return Response(error_response)   
 class MessagesharedView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
@@ -595,15 +517,21 @@ class MessagesharedView(APIView):
                     message="Message not found",
                 )
             
-            try:
-                shared = MessageReceivers.objects.filter(message_id=message_id)
-            except MessageReceivers.DoesNotExist:
+            
+            shared = MessageReceivers.objects.filter(message_id=message_id)
+            
+            if not shared:
                 return json_response(
-                    status_code=status.HTTP_404_NOT_FOUND,
+                    status_code=status.HTTP_200_OK,
                     success=False,
-                    result={},
-                    message="Message not found",
+                    result={
+                        "receiver_name": "No receiver found",
+                        "receiver_relation": "No relation found",
+                        },
+                    message="reciver not found",
                 )
+            
+            print(shared)
             for s in shared:
                 receiver_id_mail = s.receiver_id.email
                 # print(receiver_id_mail)
