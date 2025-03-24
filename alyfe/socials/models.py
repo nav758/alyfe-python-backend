@@ -1,5 +1,5 @@
 from django.db import models
-from users.models import User
+from users.models import User, UserDevice
 from utils.common_model import common_model
 
 # Create your models here.
@@ -81,13 +81,14 @@ class MessageReceivers(common_model):
 
 
 class NotificationType(models.TextChoices):
-    FRIEND_REQUEST = 'friend-request'
-    NEW_MESSAGE = 'new-message'
-    MESSAGE_UNLOCKED = 'message-unlocked'
+    REQUEST = 'request'
+    NEW_MESSAGE = 'new message'
+    MESSAGE_UNLOCKED = 'message unlocked'
 
 
 # class Notification(common_model):
-    # user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
-    # notification_type = models.CharField(choices=NotificationType.choices)
-    # body = models.TextField()
+#     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
+#     notification_type = models.CharField(choices=NotificationType.choices)
+#     body = models.CharField(max_length=255)
+#     is_read = models.BooleanField(default=False)
 

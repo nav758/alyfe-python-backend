@@ -345,9 +345,6 @@ class MessageView(APIView):
                     # item.pop('media_url', None)
 
             # pagination_metadata = {
-            # 'total_pages': paginator.num_pages,
-            # 'total_items': paginator.count,
-            # 'current_page': page.number,
             # 'page_size': page_size,
             # 'next_page': page.has_next(),
             # 'previous_page': page.has_previous()
@@ -355,7 +352,9 @@ class MessageView(APIView):
 
             result_data = {
                 "rows":message_serializer.data,
-                "count": paginator.count
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,
             }
 
             return json_response(
@@ -719,7 +718,9 @@ class MessageForMeView(APIView):
 
             result_data = {
                 "rows":message_serializer.data,
-                "count": paginator.count
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,
             }
 
             return json_response(
