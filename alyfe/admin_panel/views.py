@@ -443,14 +443,8 @@ class MessagelogView(APIView):
 
             # Base query: Filter out deleted messages and order by creation time
             messages_data = Messages.objects.filter(deleted_at=None).order_by("-created_at")
-
-            # Apply search filter
-            if search_query:
-                messages_data = messages_data.filter(
-                    Q(message__icontains=search_query)
-                    | Q(sender__fullname__icontains=search_query)
-                    | Q(receiver__fullname__icontains=search_query)
-                )
+            
+            
 
             # Apply date range filter
             if start_date:
@@ -459,20 +453,45 @@ class MessagelogView(APIView):
             if end_date:
                 end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
                 messages_data = messages_data.filter(created_at__date__lte=end_date)
+            if search_query:
+                messages_data = messages_data.filter(
+                    Q(title__icontains=search_query)
+                    | Q(desc__icontains=search_query)
+                    | Q(event_type__icontains=search_query)
+                    | Q(sender_id__fullname__icontains=search_query)  # Filter by sender's fullname
+                )
+
 
             # Paginate the queryset
             paginator = Paginator(messages_data, limit)
             page_obj = paginator.get_page(page_number)
 
-            # Serialize the data
-            serializer = MessageSerializer(page_obj, many=True)
+            # Manually construct the response data
+            rows = []
+            for message in page_obj:
+                
+                rows.append({
+                    "id": str(message.id),
+                    "upload_date": message.created_at.strftime("%d-%m-%Y"),
+                    "title": message.title,
+                    "desc": message.desc,
+                    "event_type": message.event_type,
+                    "media_url": message.media_url,
+                    "scheduled_date_time": message.scheduled_date_time.isoformat(),
+                    "sender_name": message.sender_id.fullname, 
+                    "sender_email": message.sender_id.email,  
+                    "sender_id": message.sender_id.id,                                     
+                })
+                
+                
+            
 
             # Custom response structure
             response_data = {
                 "status_code": status.HTTP_200_OK,
                 "success": True,
                 "result": {
-                    "rows": serializer.data,
+                    "rows": rows,
                     "count": paginator.count,
                 },
                 "message": "Messages list fetched successfully",
@@ -490,7 +509,7 @@ class MessagelogView(APIView):
                 "message": "Something went wrong",
                 "error": str(e),
             }
-            return Response(error_response)   
+            return Response(error_response)
 class MessagesharedView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
