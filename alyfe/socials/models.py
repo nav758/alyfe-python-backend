@@ -15,8 +15,10 @@ class Relation(models.TextChoices):
     WIFE = 'wife', 'Wife',
     UNCLE = 'uncle', 'Uncle'
     AUNT = 'aunt', 'Aunt'
-    GRANDFATHER = 'grandfather', 'Grandfather'
-    GRANDMOTHER = 'grandmother', 'Grandmother'
+    GRANDFATHER = 'grand father', 'Grandfather'
+    GRANDMOTHER = 'grand mother', 'Grandmother'
+    SISTER_IN_LAW = 'sister-in-law', 'Sister-in-law'
+    BROTHER_IN_LAW = 'brother-in-law', 'Brother-in-law'
     OTHER = 'other', 'Other'
 
 class Status(models.TextChoices):
@@ -89,33 +91,3 @@ class NotificationType(models.TextChoices):
     # notification_type = models.CharField(choices=NotificationType.choices)
     # body = models.TextField()
 
-
-# subscription model
-
-# class SubscriptionPlans(common_model):
-
-#     plan_type = models.CharField(max_length=50)
-#     plan_price = models.DecimalField(max_digits=4, decimal_places=2)
-#     plan_duration = models.IntegerField()
-
-#     class Meta:
-#         db_table = 'subscription_plans'
-#         ordering = ['-created_at']
-
-
-# class SUBS_STATUS_CHOICES(models.TextChoices):
-#     ACTIVE = 'active', 'Active'
-#     EXPIRED = 'expired', 'Expired'
-#     CANCELED = 'canceled', 'Canceled'
-
-# class Subscriptions(common_model):
-
-#     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='user_id')
-#     plan_id = models.ForeignKey(SubscriptionPlans, on_delete=models.CASCADE, db_column='plan_id')
-#     start_date = models.DateTimeField()
-#     end_date = models.DateTimeField()
-#     status = models.CharField(max_length=20, choices=SUBS_STATUS_CHOICES)
-
-#     class Meta:
-#             db_table = 'subscriptions'
-#             ordering = ['-created_at']

@@ -9,6 +9,7 @@ from .models import *
 from .serializers import *
 from django.db import transaction
 from django.utils import timezone
+from django.core.paginator import Paginator
 
 # Create your views here.
 
@@ -57,6 +58,9 @@ class InviteMemberView(APIView):
                     message=ErrorConst.INVALID_EMAIL,
                     error=ErrorConst.INVALID_EMAIL,
                 )
+            
+            if receiver_mail == user.email:
+                return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message="can't invite yourself", error="can't invite yourself")
 
             if FamilyMember.objects.filter(
                 sender_id=user.id, receiver_mail=receiver_mail
@@ -265,9 +269,12 @@ class MessageView(APIView):
         try:
             user = request.cur_user
 
+            page_number = request.query_params.get('page', 1)
+            page_size = int(request.query_params.get('page_size', 10))
+            
             message = Messages.objects.filter(
                 sender_id=user.id
-            )  # .prefetch_related('message_receivers')
+            )
 
             if not message.exists():
                 return json_response(
@@ -276,8 +283,11 @@ class MessageView(APIView):
                     message="You've got no messages",
                     error="You've got no messages",
                 )
+            
+            paginator = Paginator(message, page_size)
+            page = paginator.get_page(page_number)
 
-            message_serializer = MessageSerializer(message, many=True)
+            message_serializer = MessageSerializer(page, many=True)
 
             for item in message_serializer.data:
 
@@ -333,11 +343,26 @@ class MessageView(APIView):
                     item.pop("sender_id", None)
                     # item.pop('media_url', None)
 
+            # pagination_metadata = {
+            # 'total_pages': paginator.num_pages,
+            # 'total_items': paginator.count,
+            # 'current_page': page.number,
+            # 'page_size': page_size,
+            # 'next_page': page.has_next(),
+            # 'previous_page': page.has_previous()
+            # }
+
+            result_data = {
+                "rows":message_serializer.data,
+                "count": paginator.count
+            }
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="messages fetched",
-                result=message_serializer.data,
+                result=result_data,
+                # pagination = pagination_metadata
             )
 
         except Exception as e:
@@ -586,7 +611,39 @@ class MessageViewById(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+        
+    def delete(self, request, id):
+        try:
+            user = request.cur_user
 
+            try:
+                message = Messages.objects.get(pk=id)
+            except:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="Message not found",
+                    error="Message not found",
+                )
+            
+            if message.sender_id.id != user.id:
+                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message='You cannot delete this message', error='You cannot delete this message')
+
+            message.delete()
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Message deleted successfully",
+            )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
 
 class MessageForMeView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -594,7 +651,9 @@ class MessageForMeView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            print(user.id)
+
+            page_number = request.query_params.get('page', 1)
+            page_size = int(request.query_params.get('page_size', 10))
 
             current_date_time = timezone.now()
 
@@ -621,8 +680,11 @@ class MessageForMeView(APIView):
                     message="You've got no messages",
                     error="You've got no messages",
                 )
+            
+            paginator = Paginator(message, page_size)
+            page = paginator.get_page(page_number)
 
-            message_serializer = MessageSerializer(message, many=True)
+            message_serializer = MessageSerializer(page, many=True)
 
             for message in message_serializer.data:
                 sender_id = message["sender_id"]
@@ -654,11 +716,16 @@ class MessageForMeView(APIView):
                 # message["relation"] = member.relation
                 message.pop("on_date")
 
+            result_data = {
+                "rows":message_serializer.data,
+                "count": paginator.count
+            }
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="messages fetched",
-                result=message_serializer.data,
+                result=result_data,
             )
 
         except Exception as e:
@@ -672,70 +739,55 @@ class MessageForMeView(APIView):
         
 class MessageForMeByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
-    
+
     def get(self, request, id):
         try:
             user = request.cur_user
-
             current_date_time = timezone.now()
 
             try:
-                message = Messages.objects.get(pk= id, scheduled_date_time__lte = current_date_time)
-            except:
+                message = Messages.objects.get(pk=id, scheduled_date_time__lte=current_date_time)
+            except Messages.DoesNotExist:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="message not found or locked",
-                    error="message not found or locked",
+                    message="Message not found or locked",
+                    error="Message not found or locked"
                 )
-            
+
             try:
                 message_receivers = MessageReceivers.objects.get(message_id=id, receiver_id=user.id)
-            except:
+            except MessageReceivers.DoesNotExist:
                 return json_response(
-                    success= True,
+                    success=True,
                     status_code=status.HTTP_200_OK,
-                    message="You dont have access of this message",
-                    error="You dont have access of this message",
+                    message="You don't have access to this message",
+                    error="You don't have access to this message"
                 )
 
             message_serializer = MessageSerializer(message)
 
-            message = message_serializer.data
-            sender_id = message["sender_id"]
-
+            sender_id = message_serializer.data.get("sender_id")
             try:
                 sender = User.objects.get(id=sender_id)
             except User.DoesNotExist:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="sender not found",
-                    error=f"sender not found",
+                    message="Sender not found",
+                    error="Sender not found"
                 )
 
-            # try:
-            #     member = FamilyMember.objects.get(
-            #         sender_id=user.id, receiver_mail=sender.email
-            #     )
-            # except FamilyMember.DoesNotExist:
-            #     return json_response(
-            #         success=False,
-            #         status_code=status.HTTP_404_NOT_FOUND,
-            #         message="relation not found",
-            #         error=f"relation not found",
-            #     )
-
-            message["sender_fullname"] = sender.fullname
-            message["sender_profile_pic_url"] = sender.profile_pic_url
-            # message["relation"] = member.relation
-            message.pop("on_date")
+            message_data = message_serializer.data
+            message_data["sender_fullname"] = sender.fullname
+            message_data["sender_profile_pic_url"] = sender.profile_pic_url
+            message_data.pop("on_date", None)
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
-                message="messages fetched",
-                result=message_serializer.data,
+                message="Message fetched successfully",
+                result=message_data
             )
 
         except Exception as e:
@@ -743,8 +795,84 @@ class MessageForMeByIdView(APIView):
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e),
+                error=str(e)
             )
+
+    
+    # def get(self, request, id):
+    #     try:
+    #         user = request.cur_user
+
+    #         current_date_time = timezone.now()
+
+    #         try:
+    #             message = Messages.objects.get(pk= id, scheduled_date_time__lte = current_date_time)
+    #         except:
+    #             return json_response(
+    #                 success=False,
+    #                 status_code=status.HTTP_404_NOT_FOUND,
+    #                 message="message not found or locked",
+    #                 error="message not found or locked",
+    #             )
+            
+    #         try:
+    #             message_receivers = MessageReceivers.objects.get(message_id=id, receiver_id=user.id)
+    #         except:
+    #             return json_response(
+    #                 success= True,
+    #                 status_code=status.HTTP_200_OK,
+    #                 message="You dont have access of this message",
+    #                 error="You dont have access of this message",
+    #             )
+
+    #         message_serializer = MessageSerializer(message)
+
+    #         message = message_serializer.data
+    #         sender_id = message["sender_id"]
+
+    #         try:
+    #             sender = User.objects.get(id=sender_id)
+    #         except User.DoesNotExist:
+    #             return json_response(
+    #                 success=False,
+    #                 status_code=status.HTTP_404_NOT_FOUND,
+    #                 message="sender not found",
+    #                 error=f"sender not found",
+    #             )
+
+    #         message["sender_fullname"] = sender.fullname
+    #         message["sender_profile_pic_url"] = sender.profile_pic_url
+    #         # message["relation"] = member.relation
+    #         message.pop("on_date")
+
+
+    #         # try:
+    #         #     member = FamilyMember.objects.get(
+    #         #         sender_id=user.id, receiver_mail=sender.email
+    #         #     )
+    #         # except FamilyMember.DoesNotExist:
+    #         #     return json_response(
+    #         #         success=False,
+    #         #         status_code=status.HTTP_404_NOT_FOUND,
+    #         #         message="relation not found",
+    #         #         error=f"relation not found",
+    #         #     )
+
+
+    #         return json_response(
+    #             success=True,
+    #             status_code=status.HTTP_200_OK,
+    #             message="messages fetched",
+    #             result=message_serializer.data,
+    #         )
+
+    #     except Exception as e:
+    #         return json_response(
+    #             success=False,
+    #             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    #             message=ErrorConst.SOMETHING_WENT_WRONG,
+    #             error=str(e),
+    #         )
 
 
 class MessageReceiverView(APIView):
@@ -836,74 +964,4 @@ class MessageReceiverByIdView(APIView):
                 error=str(e),
             )
         
-
-
-
-# class SubscriptionsPlansView(APIView):
-#     authentication_classes =[APIKeyAuthentication, TokenAuthentication]
-
-#     def post(self, request):
-#         try:
-#             plan_type = request.data.get('plan_type')
-#             plan_price = request.data.get('plan_price')
-#             plan_duration= request.data.get('plan_duration')
-
-#             required_fields = { "plan_type": plan_type,
-#                                 "plan_price": plan_price,
-#                                 "plan_duration": plan_duration}
-
-#             if (validation_response := CheckValidations.check_missing_fields(required_fields=required_fields)):
-#                 return validation_response
-
-#             plan_data = {
-#                         "plan_type": plan_type,
-#                         "plan_price": plan_price,
-#                         "plan_duration": plan_duration
-#             }
-
-#             plan_serilaizer = SubscriptionPlanSerializer(data = plan_data)
-#             if plan_serilaizer.is_valid():
-#                 plan_serilaizer.save()
-#                 return json_response(success=True, status_code=status.HTTP_200_OK, message=SocialConst.INVITATION_SENT, result=plan_serilaizer.data)
-
-#             else:
-#                 return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message=plan_serilaizer.errors, error=ErrorConst.MISSING_PARAMETER)
-
-#         except Exception as e:
-#             return json_response(success=False, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, message= ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
-
-
-# class SubscriptionView(APIView):
-#     authentication_classes =[APIKeyAuthentication, TokenAuthentication]
-
-#     def post(self, request):
-#         try:
-#             user = request.cur_user
-#             # user_id = request.data.get('user_id')
-#             plan_id = request.data.get('plan_id')
-#             receipt_data = request.data.get('receipt_data')
-#             transaction_id = request.data.get('transaction_id')
-#             original_transaction_id = request.data.get('original_transaction_id')
-#             product_id = request.data.get('product_id')
-#             start_date = request.data.get('start_date')
-
-
-#             required_fields = { "plan_id": plan_id,
-#                                 "start_date": start_date,
-#                                 "receipt_data": receipt_data,
-#                                 "transaction_id": transaction_id,
-#                                 "original_transaction_id": original_transaction_id,
-#                                 "product_id": product_id
-#                             }
-
-#             if (validation_response := CheckValidations.check_missing_fields(required_fields=required_fields)):
-#                 return validation_response
-
-#             plan = SubscriptionPlans.objects.get(id = plan_id)
-
-#             end_date = start_date + plan.plan_duration
-
-#         except Exception as e:
-#             return json_response(success=False, status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, message= ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
-
 
