@@ -1706,6 +1706,15 @@ class PasswordChange(APIView):
                     message=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
                     error=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
                 )
+                
+            if new_password == old_password:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                    error=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                )
 
             try:
                 user_data.password = make_password(new_password)

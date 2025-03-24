@@ -132,6 +132,7 @@ class MemberView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
+            print(user)
             member_queryset = FamilyMember.objects.filter(
                 sender_id=user.id, status=Status.ACCEPTED
             )
