@@ -77,16 +77,20 @@ class InviteMemberView(APIView):
                 member = User.objects.get(email=receiver_mail)
                 member_status = Status.ACCEPTED
 
-                # message = "Someone just sent you a friend request, Please check your email inbox."
-
+                # print('1')
+                # body = "Someone just sent you a friend request, Please check your email inbox."
+                # print('2')
                 # notification_data ={
                 #     "user_id": member.id,
                 #     "notication_type": NotificationType.REQUEST,
-                #     "body": message,
+                #     "body": body,
                 # }
+                # print('3')
                 # notification_serializer = NotificationSerializer(data=notification_data)
                 # if notification_serializer.is_valid():
                 #     notification_serializer.save()
+                # else:
+                #     print(notification_serializer.errors)
 
             except User.DoesNotExist:
                 pass
@@ -654,17 +658,15 @@ class MessageViewById(APIView):
                     receiver["relation"] = member.relation
                     receiver.pop("receiver_mail", None)
 
-                result_data = {
-                    "message": message_serializer.data,
-                    "receivers": message_receiver_serializer.data,
-                }
+                message_data = message_serializer.data
+                message_data["receivers"] = message_receiver_serializer.data
 
                 return json_response(
-                success=True,
-                status_code=status.HTTP_200_OK,
-                message=SocialConst.MESSAGE_FETCHED,
-                result=result_data,
-            )
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message=SocialConst.MESSAGE_FETCHED,
+                    result=message_data,
+                )
 
             result_data = {
                 "message": message_serializer.data,
@@ -1034,14 +1036,17 @@ class MessageReceiverView(APIView):
                     error="message not found",
                 )
             
-            message_receiver = MessageReceivers.objects.get(message_id=message_id, receiver_id=receiver_id)
-            if message_receiver:
-                return json_response(
-                    success=False,
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    message="Receiver alreday exist",
-                    error="Receiver alreday exist",
-                )
+            try:
+                message_receiver = MessageReceivers.objects.get(message_id=message_id, receiver_id=receiver_id)
+                if message_receiver:
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message="Receiver alreday exist",
+                        error="Receiver alreday exist",
+                    )
+            except:
+                pass
 
             data = {"message_id": message_id, "receiver_id": receiver_id}
 
@@ -1109,3 +1114,48 @@ class MessageReceiverByIdView(APIView):
             )
         
 
+class NotificationView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        try:
+            user = request.cur_user
+
+            page_number = request.query_params.get('page', 1)
+            page_size = int(request.query_params.get('page_size', 20))
+            
+            notifications = Notifications.objects.filter(user_id = user.id)
+            if not notifications.exists():
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message="You've got no notifications",
+                    error="You've got no notifications"
+                )
+            
+            paginator = Paginator(notifications, page_size)
+            page = paginator.get_page(page_number)
+
+            notification_serializer = NotificationSerializer(page, many=True)
+            
+            result_data = {
+                "rows":notification_serializer.data,
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,
+            }
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Notifications fetched successfully",
+                result=result_data
+            )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )

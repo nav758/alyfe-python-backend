@@ -39,13 +39,13 @@ class MessageReceiversSerializer(serializers.ModelSerializer):
         data.pop('deleted_at', None)
         return data
     
-# class SubscriptionPlanSerializer(serializers.ModelSerializer):
-#     class Meta:
-#         model = SubscriptionPlans
-#         fields = '__all__'
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notifications
+        fields = '__all__'
 
-#     def to_representation(self, instance):
-#         data = super().to_representation(instance)
-#         data.pop('updated_at', None)
-#         data.pop('deleted_at', None)
-#         return data
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data.pop('updated_at', None)
+        data.pop('deleted_at', None)
+        return data
