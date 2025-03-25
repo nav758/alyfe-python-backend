@@ -4,7 +4,7 @@ from .models import SubscriptionPlans, Subscriptions
 class SubscriptionPlansSerializer(serializers.ModelSerializer):
     class Meta:
         model = SubscriptionPlans
-        fields = ['id', 'plan_type', 'plan_price', 'plan_duration']
+        fields = '__all__'
 
 
 class SubscriptionsSerializer(serializers.ModelSerializer):

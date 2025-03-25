@@ -11,11 +11,19 @@ class SubscriptionStatus(models.TextChoices):
     EXPIRED = 'expired', 'Expired'
     CANCELLED = 'cancelled', 'CANCELLED' 
     PENDING = 'pending', 'Pending'
+    
+class OsType(models.TextChoices):
+    ANDROID = 'android', 'Android'
+    IOS = 'ios', 'IOS'
+
 
 class SubscriptionPlans(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     plan_type = models.CharField(max_length=50, choices=PlanType.choices)
     plan_price = models.DecimalField(max_digits=10, decimal_places=2)
+    currency = models.CharField(max_length=10 , default='USD') 
+    product_identifier = models.CharField(max_length=255 , null=True, blank=True)
+    os = models.CharField(max_length=50 , choices=OsType.choices, default=OsType.IOS)
     plan_duration = models.IntegerField()  # Duration in days
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -32,9 +40,13 @@ class Subscriptions(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     plan = models.ForeignKey(SubscriptionPlans, on_delete=models.CASCADE, related_name='subscriptions')
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='subscriptions')
-    receipt_data = models.CharField(max_length=255 , null=True, blank=True)
+    receipt_data = models.TextField(null=True, blank=True)  
     transaction_id = models.CharField(max_length=255, null=True, blank=True)
     original_transaction_id = models.CharField(max_length=255, null=True, blank=True)
+    product_identifier = models.CharField(max_length=255, null=True, blank=True)  
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)  
+    currency = models.CharField(max_length=10, null=True, blank=True )  
+    os = models.CharField(max_length=50, null=True, blank=True , choices=OsType.choices)  
     start_date = models.DateTimeField()
     end_date = models.DateTimeField()
     status = models.CharField(max_length=20, choices=SubscriptionStatus.choices)
@@ -47,3 +59,15 @@ class Subscriptions(models.Model):
 
     def __str__(self):
         return f"Subscription {self.id} for {self.user.username}"
+    
+class WebhookLog(models.Model):
+    logs = models.JSONField()
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, related_name='webhook_logs')
+    device_type = models.CharField(max_length=10)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'webhook_logs'
+        
+    def __str__(self):
+        return f"Webhook Log for {self.user_id}"
