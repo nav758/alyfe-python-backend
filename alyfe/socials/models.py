@@ -86,9 +86,13 @@ class NotificationType(models.TextChoices):
     MESSAGE_UNLOCKED = 'message unlocked'
 
 
-# class Notification(common_model):
-#     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
-#     notification_type = models.CharField(choices=NotificationType.choices)
-#     body = models.CharField(max_length=255)
-#     is_read = models.BooleanField(default=False)
+class Notifications(common_model):
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
+    notification_type = models.CharField(choices=NotificationType.choices)
+    body = models.CharField(max_length=255)
+    is_read = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'notifications'
+        ordering = ['-created_at']
 
