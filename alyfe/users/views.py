@@ -47,6 +47,7 @@ load_dotenv()
 # Configure logging
 logger = logging.getLogger(__name__)
 
+
 def send_sms(to_phone_number, message):
     account_sid = os.getenv("TWILIO_ACCOUNT_SID")
     auth_token = os.getenv("TWILIO_AUTH_TOKEN")
@@ -523,7 +524,7 @@ class SocialLoginView(APIView):
 
                 user_data = User.objects.filter(
                     social_signup_type=social_signup_type,
-                    social_signup_id=social_signup_id
+                    social_signup_id=social_signup_id,
                 ).first()
 
                 if not user_data and email:
@@ -582,7 +583,9 @@ class SocialLoginView(APIView):
                         user_device_serializer = UserDeviceSerializer(data=device_data)
 
                         if not user_device_serializer.is_valid():
-                            logger.warning(f"Invalid Device Data: {user_device_serializer.errors}")
+                            logger.warning(
+                                f"Invalid Device Data: {user_device_serializer.errors}"
+                            )
                             return json_response(
                                 success=False,
                                 message="Invalid device data",
@@ -620,7 +623,9 @@ class SocialLoginView(APIView):
                             if session_serializer.is_valid():
                                 session_serializer.save()
                             else:
-                                logger.warning(f"Invalid Session Data: {session_serializer.errors}")
+                                logger.warning(
+                                    f"Invalid Session Data: {session_serializer.errors}"
+                                )
                                 return json_response(
                                     success=False,
                                     message="Session not valid",
@@ -656,7 +661,7 @@ class SocialLoginView(APIView):
                     "refresh_token": tokens.get("refresh_token"),
                 }
                 logger.info(f"Response Data: {response_data}")
-                
+
                 response_result = json_response(
                     status_code=status.HTTP_200_OK,
                     result=response_data,
@@ -1159,20 +1164,9 @@ class UserDetailView(APIView):
         try:
             data = request.data
             fullname = data.get("fullname")
-            email = data.get("email")
             phone_no = data.get("phone_no")
+            profile_pic_url = data.get("profile_pic_url")
             country_code = data.get("country_code")
-            required_fields = {
-                "Email": email,
-                "Fullname": fullname,
-                "Phone number": phone_no,
-                "Country code": country_code,
-            }
-
-            if validation_response := CheckValidations.check_missing_fields(
-                required_fields=required_fields
-            ):
-                return validation_response
 
             current_user = request.cur_user
             try:
@@ -1186,15 +1180,6 @@ class UserDetailView(APIView):
                     error=str(e),
                 )
 
-            if not CheckValidations.validate_email(email):
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message=ErrorConst.INVALID_EMAIL,
-                    error=ErrorConst.INVALID_EMAIL,
-                )
-
             if not CheckValidations.validate_phone(phone_no):
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -1204,35 +1189,26 @@ class UserDetailView(APIView):
                     error="Invalid phone number",
                 )
 
-            if User.objects.filter(email=email).exclude(id=user.id).exists():
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message=UserErrorConst.USER_ALREADY_EXIST,
-                    error=UserErrorConst.USER_ALREADY_EXIST,
-                )
-
             user_data = {
-                "email": email,
                 "fullname": fullname,
                 "phone_no": phone_no,
                 "country_code": country_code,
-                "is_email_verified": False,
                 "is_phone_verified": False,
+                "profile_pic_url": profile_pic_url,
             }
-            accept_request(email=email)
             serialize_user = UsersSerializer(user, data=user_data)
             if serialize_user.is_valid():
                 serialize_user.save()
                 serialize_user_data = serialize_user.data
-                print("Serializer User : ", serialize_user_data)
                 response_data = {
                     "id": serialize_user_data.get("id"),
                     "fullname": serialize_user_data.get("fullname"),
                     "mobile_no": serialize_user_data.get("phone_no"),
                     "username": serialize_user_data.get("username"),
                     "is_private": serialize_user_data.get("is_private"),
+                    "profile_pic_url": serialize_user_data.get("profile_pic_url"),
+                    "is_phone_verified": serialize_user_data.get("is_phone_verified"),
+                    "is_email_verified": serialize_user_data.get("is_email_verified"),
                     "email": serialize_user_data.get("email"),
                     "status": serialize_user_data.get("status"),
                     "user_type": serialize_user_data.get("role"),
@@ -1588,7 +1564,8 @@ class PasswordReset(APIView):
                     error=ErrorConst.NOT_AUTHORIZED,
                 )
             try:
-                if new_password == current_user.password:
+                if check_password(new_password, current_user.password):
+                    print("Same password")
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
@@ -1596,6 +1573,7 @@ class PasswordReset(APIView):
                         message=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
                         error=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
                     )
+
                 current_user.password = make_password(new_password)
                 current_user.save()
                 # Log out all previous devices for this user(email)
@@ -1636,12 +1614,10 @@ class PasswordChange(APIView):
             # Check Token missing or invalid
             current_user = request.cur_user
             data = request.data
-            old_password = data.get("old_password")
             new_password = data.get("new_password")
             confirm_password = data.get("confirm_password")
 
             required_fields = {
-                "Old password": old_password,
                 "New password": new_password,
                 "Confirm password": confirm_password,
             }
@@ -1650,15 +1626,6 @@ class PasswordChange(APIView):
                 required_fields=required_fields
             ):
                 return validation_response
-
-            if not CheckValidations.validate_password(old_password):
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message=ErrorConst.INVALID_OLD_PASSWORD,
-                    error=ErrorConst.INVALID_PASSWORD,
-                )
 
             if not CheckValidations.validate_password(new_password):
                 return json_response(
@@ -1689,15 +1656,6 @@ class PasswordChange(APIView):
                     error=str(e),
                 )
 
-            if not check_password(old_password, user_data.password):
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message="Old password is incorrect",
-                    error="Old password is incorrect",
-                )
-
             if new_password != confirm_password:
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -1706,21 +1664,22 @@ class PasswordChange(APIView):
                     message=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
                     error=ErrorConst.CONFIRM_PASSWORD_NOT_MATCH_TO_NEW_PASSWORD,
                 )
-                
-            if new_password == old_password:
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
-                    error=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
-                )
 
             try:
+                if check_password(new_password, user_data.password):
+                    print("Same password")
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                        error=ErrorConst.NEW_PASSWORD_SAME_AS_OLD_PASSWORD,
+                    )
+
                 user_data.password = make_password(new_password)
                 user_data.save()
 
-                # Blacklist all tokens for all loggedIn different devices
+                # Blacklist all tokens for all logged-in devices
                 try:
                     refresh_tokens = Sessions.objects.filter(
                         user_id=current_user.id
@@ -1736,7 +1695,8 @@ class PasswordChange(APIView):
                         message="Something went wrong.",
                         error=str(e),
                     )
-                # Log out all previous devices for this user(email)
+
+                # Log out all previous devices for this user
                 previous_sessions = UserDevice.objects.filter(
                     user_id__email=user_data.email
                 )
@@ -1748,12 +1708,13 @@ class PasswordChange(APIView):
                     result={},
                     message=ErrorConst.PASSWORD_CHANGED,
                 )
-            except:
+            except Exception as e:
                 return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     success=False,
                     result={},
-                    message="Password not changed ",
+                    message=ErrorConst.SOMETHING_WENT_WRONG,
+                    error=str(e),
                 )
 
         except Exception as e:
@@ -1797,6 +1758,82 @@ class UnverifyEmailAndPhone(APIView):
             )
 
         except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+from rest_framework_simplejwt.exceptions import TokenError
+
+
+class RefreshAccessToken(APIView):
+    def post(self, request):
+        try:
+            data = request.data
+            refresh_token = data.get("refresh_token")
+
+            # Check if the refresh token is provided
+            if not refresh_token:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Refresh token is required",
+                    error="Refresh token is missing",
+                )
+
+            try:
+                # Validate the refresh token
+                token = RefreshToken(refresh_token)
+
+                # Extract user ID from the token payload
+                user_id = token["user_id"]
+
+                # Check the user's status in the database
+                try:
+                    user = User.objects.get(id=user_id)
+                    if user.status != STATUS_CHOICES.ACTIVE:
+                        return json_response(
+                            status_code=status.HTTP_403_FORBIDDEN,
+                            success=False,
+                            result={},
+                            message="User is inactive or blocked",
+                            error="User is inactive or blocked",
+                        )
+                except User.DoesNotExist:
+                    return json_response(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        success=False,
+                        result={},
+                        message="User not found",
+                        error="User not found",
+                    )
+
+                # Generate a new access token
+                new_access_token = str(token.access_token)
+
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result={"access_token": new_access_token},
+                    message="Access token refreshed successfully",
+                )
+            except TokenError as e:
+                # Handle invalid or expired refresh token
+                return json_response(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    success=False,
+                    result={},
+                    message="Invalid or expired refresh token",
+                    error=str(e),
+                )
+
+        except Exception as e:
+            # Handle unexpected errors
             return json_response(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,
