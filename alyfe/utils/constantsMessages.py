@@ -61,10 +61,21 @@ class UserErrorConst:
 
 
 class SocialConst:
-    INVITATION_ALREADY_SENT= "invitation already sent"
-    INVITATION_SENT = "invitation sent"
-    FAMILY_MEMBERS_NOT_FOUND= "members not found"
-    MEMBER_NOT_FOUND= "member not found"
-    MEMBERS_FETCHED= "member fetched"
+    INVITATION_ALREADY_SENT= "Invitation already sent"
+    INVITATION_SENT = "Invitation sent"
+    CANT_INVITE_YOURSELF="Can't invite yourself"
+    FAMILY_MEMBERS_NOT_FOUND= "Members not found"
+    MEMBER_NOT_FOUND= "Member not found"
+    MEMBERS_FETCHED= "Member fetched"
+    CANNOT_DELETE_MEMBER='You cannot delete this member'
+    MEMBER_DELETED ="Member deleted successfully"
     NO_MESSAGES="You've got no messages"
-    MESSAGE_FETCHED="messages fetched"
+    MESSAGE_FETCHED="Messages fetched"
+    RECEIVER_NOT_FOUND="receiver not found"
+    RELATION_NOT_FOUND= "relation not found"
+    MESSAGE_CREATED="Message created successfully"
+    MESSAGE_EDITED="Message edited successfully"
+    MESSAGE_NOT_FOUND="Message not found"
+    MESSAGE_DELETED ="Message deleted successfully"
+    CANNOT_DELETE_MESSAGE='You cannot delete this message'
+    CANNOT_EDIT_MESSAGE='You cannot edit this message'

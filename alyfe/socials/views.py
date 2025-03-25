@@ -60,7 +60,7 @@ class InviteMemberView(APIView):
                 )
             
             if receiver_mail == user.email:
-                return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message="can't invite yourself", error="can't invite yourself")
+                return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message=SocialConst.CANT_INVITE_YOURSELF, error=SocialConst.CANT_INVITE_YOURSELF)
 
             if FamilyMember.objects.filter(
                 sender_id=user.id, receiver_mail=receiver_mail
@@ -76,6 +76,18 @@ class InviteMemberView(APIView):
             try:
                 member = User.objects.get(email=receiver_mail)
                 member_status = Status.ACCEPTED
+
+                # message = "Someone just sent you a friend request, Please check your email inbox."
+
+                # notification_data ={
+                #     "user_id": member.id,
+                #     "notication_type": NotificationType.REQUEST,
+                #     "body": message,
+                # }
+                # notification_serializer = NotificationSerializer(data=notification_data)
+                # if notification_serializer.is_valid():
+                #     notification_serializer.save()
+
             except User.DoesNotExist:
                 pass
 
@@ -169,15 +181,11 @@ class MemberView(APIView):
                     member_data.remove(member)
                     continue
                 
-                member.pop("id")
-                member["id"] = receiver_user.id
+                member["receiver_id"] = receiver_user.id
                 member["profile_pic_url"] = user.profile_pic_url
                 member["fullname"] = user.fullname
                 member.pop("receiver_mail", None)
                 
-                print(member)
-
-
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
@@ -192,6 +200,57 @@ class MemberView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+        
+
+class MemberByIdView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def delete(self, request, id):
+
+        try:
+            user = request.cur_user
+
+            try:
+                member = FamilyMember.objects.get(pk = id)
+            except:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message=SocialConst.FAMILY_MEMBERS_NOT_FOUND,
+                    error=SocialConst.FAMILY_MEMBERS_NOT_FOUND,
+                )
+            
+            if member.sender_id.id != user.id:
+                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_DELETE_MEMBER, error=SocialConst.CANNOT_DELETE_MEMBER)
+            
+            receiver_email = member.receiver_mail
+
+            member.delete()
+
+            receiver_user = User.objects.get(email= receiver_email)
+
+            message_receiver = MessageReceivers.objects.filter(
+                    message_id__sender_id=user.id,
+                    receiver_id=receiver_user.id
+                )
+            print(message_receiver)
+            if message_receiver.exists():
+                message_receiver.delete()
+                pass
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message=SocialConst.MEMBER_DELETED,
+            )
+        
+        except Exception as e:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    message=ErrorConst.SOMETHING_WENT_WRONG,
+                    error=str(e),
+                )
         
 
 def delete_member(email):
@@ -271,7 +330,7 @@ class MessageView(APIView):
             user = request.cur_user
 
             page_number = request.query_params.get('page', 1)
-            page_size = int(request.query_params.get('page_size', 10))
+            page_size = int(request.query_params.get('page_size', 20))
             
             message = Messages.objects.filter(
                 sender_id=user.id
@@ -281,8 +340,8 @@ class MessageView(APIView):
                 return json_response(
                     success= True,
                     status_code=status.HTTP_200_OK,
-                    message="You've got no messages",
-                    error="You've got no messages",
+                    message=SocialConst.NO_MESSAGES,
+                    error=SocialConst.NO_MESSAGES,
                 )
             
             paginator = Paginator(message, page_size)
@@ -317,8 +376,8 @@ class MessageView(APIView):
                             return json_response(
                                 success=False,
                                 status_code=status.HTTP_404_NOT_FOUND,
-                                message="receiver not found",
-                                error=f"receiver not found",
+                                message=SocialConst.RECEIVER_NOT_FOUND,
+                                error=SocialConst.RECEIVER_NOT_FOUND,
                             )
 
                         try:
@@ -329,8 +388,8 @@ class MessageView(APIView):
                             return json_response(
                                 success=False,
                                 status_code=status.HTTP_404_NOT_FOUND,
-                                message="relation not found",
-                                error=f"relation not found",
+                                message=SocialConst.RELATION_NOT_FOUND,
+                                error=SocialConst.RELATION_NOT_FOUND,
                             )
 
                         receiver["profile_pic_url"] = receiver_user.profile_pic_url
@@ -455,7 +514,7 @@ class MessageView(APIView):
                             try:
                                 receiver_user = User.objects.get(id = receiver_id)
                             except:
-                                return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message='receiver not found', error='receiver not found')
+                                return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message=SocialConst.RECEIVER_NOT_FOUND, error=SocialConst.RECEIVER_NOT_FOUND)
                             
                             try:
                                 member = FamilyMember.objects.get(sender_id = user.id, receiver_mail = receiver_user.email)
@@ -469,7 +528,6 @@ class MessageView(APIView):
                     message_serializer.save()
 
                     message_id = message_serializer.data.get("id")
-
 
                     if message_receivers:
                         for receiver in message_receivers:
@@ -488,6 +546,20 @@ class MessageView(APIView):
 
                             if message_receiver_serializer.is_valid():
                                 message_receiver_serializer.save()
+
+                                # receiver_user = User.objects.get(id = receiver_id)
+
+                                # message = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {scheduled_date_time}"
+
+                                # notification_data ={
+                                #     "user_id": receiver_user.id,
+                                    # "notication_type": NotificationType.NEW_MESSAGE,
+                                #     "body": message,
+                                # }
+                                # notification_serializer = NotificationSerializer(data=notification_data)
+                                # if notification_serializer.is_valid():
+                                #     notification_serializer.save()
+
                             else:
                                 return json_response(
                                     success=False,
@@ -499,7 +571,7 @@ class MessageView(APIView):
                     return json_response(
                         success=True,
                         status_code=status.HTTP_201_CREATED,
-                        message="Message created successfully",
+                        message=SocialConst.MESSAGE_CREATED,
                         result=message_serializer.data,
                     )
                 else:
@@ -531,8 +603,8 @@ class MessageViewById(APIView):
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="You've got no messages",
-                    error="You've got no messages",
+                    message=SocialConst.NO_MESSAGES,
+                    error=SocialConst.NO_MESSAGES,
                 )
 
             message_serializer = MessageSerializer(message)
@@ -551,8 +623,8 @@ class MessageViewById(APIView):
                         return json_response(
                             success=False,
                             status_code=status.HTTP_404_NOT_FOUND,
-                            message="receiver_mail not found",
-                            error="receiver_mail not found",
+                            message=SocialConst.RECEIVER_NOT_FOUND,
+                            error=SocialConst.RECEIVER_NOT_FOUND,
                         )
 
                     try:
@@ -561,8 +633,8 @@ class MessageViewById(APIView):
                         return json_response(
                             success=False,
                             status_code=status.HTTP_404_NOT_FOUND,
-                            message="Member not found",
-                            error=f"Member not found",
+                            message=SocialConst.MEMBER_NOT_FOUND,
+                            error=SocialConst.MEMBER_NOT_FOUND,
                         )
 
                     try:
@@ -573,8 +645,8 @@ class MessageViewById(APIView):
                         return json_response(
                             success=False,
                             status_code=status.HTTP_404_NOT_FOUND,
-                            message="relation not found",
-                            error=f"relation not found",
+                            message=SocialConst.RELATION_NOT_FOUND,
+                            error=SocialConst.RELATION_NOT_FOUND,
                         )
 
                     receiver["profile_pic_url"] = receiver_user.profile_pic_url
@@ -590,7 +662,7 @@ class MessageViewById(APIView):
                 return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
-                message="messages fetched",
+                message=SocialConst.MESSAGE_FETCHED,
                 result=result_data,
             )
 
@@ -600,7 +672,7 @@ class MessageViewById(APIView):
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
-                message="messages fetched",
+                message=SocialConst.MESSAGE_FETCHED,
                 result=result_data,
             )
 
@@ -612,6 +684,65 @@ class MessageViewById(APIView):
                 error=str(e),
             )
         
+        
+    def patch(self, request, id):
+        try:
+            user = request.cur_user
+            title = request.data.get("title")
+            desc = request.data.get("desc")
+
+            required_fields = {
+                "title": title,
+                "desc": desc,
+            }
+            if validation_response := CheckValidations.check_missing_fields(
+                required_fields=required_fields
+            ):
+                return validation_response
+            
+            try:
+                message = Messages.objects.get(pk=id)
+            except:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message=SocialConst.NO_MESSAGES,
+                    error=SocialConst.NO_MESSAGES,
+                )
+            
+            if message.sender_id.id != user.id:
+                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_EDIT_MESSAGE, error=SocialConst.CANNOT_EDIT_MESSAGE)
+
+            message_data = {
+                    "title": title,
+                    "desc": desc,
+                }
+            message_serializer = MessageSerializer(message, data=message_data, partial=True)
+            if message_serializer.is_valid():
+                message_serializer.save()
+                return json_response(
+                        success=True,
+                        status_code=status.HTTP_200_OK,
+                        message=SocialConst.MESSAGE_EDITED,
+                        result=message_serializer.data,
+                    )
+            else:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message=message_serializer.errors,
+                    error=message_serializer.errors,
+                )
+        
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+        
+        
     def delete(self, request, id):
         try:
             user = request.cur_user
@@ -622,19 +753,19 @@ class MessageViewById(APIView):
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="Message not found",
-                    error="Message not found",
+                    message=SocialConst.MESSAGE_NOT_FOUND,
+                    error=SocialConst.MESSAGE_NOT_FOUND,
                 )
             
             if message.sender_id.id != user.id:
-                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message='You cannot delete this message', error='You cannot delete this message')
+                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_DELETE_MESSAGE, error=SocialConst.CANNOT_DELETE_MESSAGE)
 
             message.delete()
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
-                message="Message deleted successfully",
+                message=SocialConst.MESSAGE_DELETED,
             )
 
         except Exception as e:
@@ -653,7 +784,7 @@ class MessageForMeView(APIView):
             user = request.cur_user
 
             page_number = request.query_params.get('page', 1)
-            page_size = int(request.query_params.get('page_size', 10))
+            page_size = int(request.query_params.get('page_size', 20))
 
             current_date_time = timezone.now()
 
@@ -892,14 +1023,24 @@ class MessageReceiverView(APIView):
                 required_fields=required_fields
             ):
                 return validation_response
-
-            receiver_message = Messages.objects.get(id=message_id)
-
-            if not receiver_message:
+            
+            try:
+                receiver_message = Messages.objects.get(id=message_id)
+            except:
                 return json_response(
+                    success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="messages not found",
-                    error="messages not found",
+                    message="message not found",
+                    error="message not found",
+                )
+            
+            message_receiver = MessageReceivers.objects.get(message_id=message_id, receiver_id=receiver_id)
+            if message_receiver:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="Receiver alreday exist",
+                    error="Receiver alreday exist",
                 )
 
             data = {"message_id": message_id, "receiver_id": receiver_id}
@@ -910,7 +1051,7 @@ class MessageReceiverView(APIView):
                 return json_response(
                     success=True,
                     status_code=status.HTTP_201_CREATED,
-                    message="created",
+                    message="Receiver added successfully",
                     result=message_receiver_serializer.data,
                 )
             else:
@@ -936,13 +1077,14 @@ class MessageReceiverByIdView(APIView):
     def delete(self, request, id):
         try:
             user = request.cur_user
-            message_receivers = MessageReceivers.objects.get(pk=id)
-            if not message_receivers:
+            try:
+                message_receivers = MessageReceivers.objects.get(pk=id)
+            except:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
-                    message="receiver not found",
-                    error="receiver not found",
+                    message="Receiver not found",
+                    error="Receiver not found",
                 )
 
             if user.id != message_receivers.message_id.sender_id.id:
@@ -956,7 +1098,7 @@ class MessageReceiverByIdView(APIView):
             message_receivers.delete()
 
             return json_response(
-                success=True, status_code=status.HTTP_200_OK, message="receiver removed"
+                success=True, status_code=status.HTTP_200_OK, message="Receiver removed successfully"
             )
         except Exception as e:
             return json_response(
