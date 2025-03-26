@@ -5,6 +5,7 @@ from rest_framework import status
 import re
 from datetime import datetime
 from django.core.exceptions import ValidationError
+from datetime import datetime
 
 
 
@@ -97,3 +98,16 @@ class CheckValidations:
 
 def generate_random_password():
     return "Admin@12321"
+
+
+
+def format_date(timestamp):
+
+    date_str = timestamp[0:10]
+    print("date", date_str)
+    
+    dt_object = datetime.strptime(date_str, "%Y-%m-%d")
+    print("dateobj", dt_object)
+    
+    formatted_date = dt_object.strftime("%b %d, %Y")
+    return formatted_date
