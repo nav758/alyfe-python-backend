@@ -14,4 +14,5 @@ urlpatterns = [
     path('messages/list/', MessagelogView.as_view(), name='message-list'),
     path('receiver/list/', MessagesharedView.as_view(), name='receiver-list'),
     path('message/', MessageDetailView.as_view(), name='message-detail'),
+    path('payment/list/',PaymentsLogView.as_view(),name="payment-list" )
 ]

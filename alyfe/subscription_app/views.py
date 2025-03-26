@@ -8,6 +8,7 @@ from django.utils import timezone
 from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
 import jwt
 from datetime import datetime
+from django.utils.timezone import make_aware
 
 class FetchPlanAPIView(APIView):
     authentication_classes = [TokenAuthentication]
@@ -43,8 +44,11 @@ class InitiateSubscriptionAPIView(APIView):
         original_transaction_id = data.get("original_transaction_id", None)
         product_identifier = data.get("product_identifier", None)
         price = data.get("price", None)
+        start_date = data.get("start_date")
+        end_date = data.get("end_date")
         currency = data.get("currency", None)
         os = data.get("os", None)
+        user_uuid = data.get("user_id")
 
         if not plan_id:
             return json_response(
@@ -68,9 +72,10 @@ class InitiateSubscriptionAPIView(APIView):
                     "price": price,
                     "currency": currency,
                     "os": os,
-                    "start_date": timezone.now(),
-                    "end_date": timezone.now() + timezone.timedelta(days=plan.plan_duration),
+                    "start_date": start_date,
+                    "end_date": end_date,
                     "status": SubscriptionStatus.PENDING,
+                    "user_uuid": user_uuid
                 },
             )
 
@@ -92,8 +97,9 @@ class InitiateSubscriptionAPIView(APIView):
                 subscription.price = price
                 subscription.currency = currency
                 subscription.os = os
-                subscription.start_date = timezone.now()
-                subscription.end_date = timezone.now() + timezone.timedelta(days=plan.plan_duration)
+                subscription.start_date = start_date
+                subscription.end_date = end_date
+                subscription.user_uuid = user_uuid
                 subscription.status = SubscriptionStatus.PENDING
                 subscription.save()
 
@@ -125,11 +131,22 @@ class UpdateSubscriptionAPIView(APIView):
 
     def put(self, request):
         try:
+            # Get the logged-in user
             user = request.cur_user
             data = request.data
-            subscription = Subscriptions.objects.get(user_id=user.id)
 
-            # Update subscription fields
+            # Fetch the user's subscription
+            try:
+                subscription = Subscriptions.objects.get(user_id=user.id)
+            except Subscriptions.DoesNotExist:
+                return json_response(
+                    message="Subscription not found",
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    error="Subscription not found",
+                )
+
+            # Validate and update subscription fields
             subscription.receipt_data = data.get("receipt_data", subscription.receipt_data)
             subscription.transaction_id = data.get("transaction_id", subscription.transaction_id)
             subscription.original_transaction_id = data.get("original_transaction_id", subscription.original_transaction_id)
@@ -138,8 +155,36 @@ class UpdateSubscriptionAPIView(APIView):
             subscription.currency = data.get("currency", subscription.currency)
             subscription.os = data.get("os", subscription.os)
             subscription.status = data.get("status", subscription.status)
+            subscription.user_uuid = data.get("user_uuid",subscription.user_uuid)
+
+            # Validate and update start_date and end_date
+            start_date = data.get("start_date")
+            end_date = data.get("end_date")
+            if start_date:
+                try:
+                    subscription.start_date = make_aware(datetime.fromisoformat(start_date))
+                except ValueError:
+                    return json_response(
+                        message="Invalid start_date format. Expected ISO 8601 format (YYYY-MM-DDTHH:MM:SS).",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        error="Invalid start_date format",
+                    )
+            if end_date:
+                try:
+                    subscription.end_date = make_aware(datetime.fromisoformat(end_date))
+                except ValueError:
+                    return json_response(
+                        message="Invalid end_date format. Expected ISO 8601 format (YYYY-MM-DDTHH:MM:SS).",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        error="Invalid end_date format",
+                    )
+
+            # Save the updated subscription
             subscription.save()
 
+            # Serialize the updated subscription
             serializer = SubscriptionsSerializer(subscription)
             return json_response(
                 result=serializer.data,
@@ -147,17 +192,12 @@ class UpdateSubscriptionAPIView(APIView):
                 status_code=status.HTTP_200_OK,
                 success=True,
             )
-        except Subscriptions.DoesNotExist:
-            return json_response(
-                message="Subscription not found",
-                status_code=status.HTTP_404_NOT_FOUND,
-                success=False,
-                error="Subscription not found",
-            )
+
         except Exception as e:
+            # Handle unexpected errors
             return json_response(
                 message="Error updating subscription",
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,
                 error=str(e),
             )
@@ -210,7 +250,7 @@ class SubscriptionWebhookAPIView(APIView):
                 signed_payload['data']['signedTransactionInfo'],
                 options={"verify_signature": False}
             )
-            status = signed_payload['data']['status']
+            status_value = signed_payload['data']['status']
 
             # Extract transaction details
             transaction_data = {
@@ -219,33 +259,22 @@ class SubscriptionWebhookAPIView(APIView):
                 'expires_date': signed_transaction_info['expiresDate'],
                 'purchase_date': signed_transaction_info['purchaseDate'],
                 'price': signed_transaction_info['price'],
-                'user_id': signed_transaction_info.get('appAccountToken')
+                'user_uuid': signed_transaction_info.get('appAccountToken')
             }
+
+            
 
             # Save webhook logs
             WebhookLog.objects.create(
                 logs=request_data,
-                user_id=transaction_data['user_id'],
+                user_uuid = 'user_uuid',
                 device_type='ios'
             )
-
-            # Find user
-            try:
-                user = User.objects.get(id=transaction_data['user_id'])
-            except User.DoesNotExist:
-                return json_response(
-                    message="User not found",
-                    status_code=status.HTTP_404_USER_NOT_FOUND,
-                    success=False,
-                    error="User not found"
-                )
 
             # Find subscription
             try:
                 subscription = Subscriptions.objects.get(
-                    user=user,
-                    product_identifier=transaction_data['subscription_group_identifier'],
-                    original_transaction_id=transaction_data['original_transaction_id']
+                    user_uuid = signed_transaction_info.get('appAccountToken'),
                 )
             except Subscriptions.DoesNotExist:
                 return json_response(
@@ -257,20 +286,20 @@ class SubscriptionWebhookAPIView(APIView):
 
             # Handle different statuses
             subscription_updates = {}
-            if status == SubscriptionStatus.ACTIVE:  # Active
+            if status_value == SubscriptionStatus.ACTIVE: 
                 subscription_updates = self.handle_active_subscription(
                     transaction_data['expires_date'],
                     transaction_data['purchase_date'],
                     transaction_data['price'],
                 )
-            elif status == SubscriptionStatus.EXPIRED:  # Expired
+            elif status_value == SubscriptionStatus.EXPIRED: 
                 subscription_updates['status'] = SubscriptionStatus.EXPIRED
                 self.handle_expired_subscription(user, 'ios')
-            elif status == SubscriptionStatus.CANCELLED:  # Cancelled
+            elif status_value == SubscriptionStatus.CANCELLED: 
                 subscription_updates['deleted_at'] = datetime.now()
                 subscription_updates['status'] = SubscriptionStatus.CANCELLED
 
-            # Update subscription
+            
             Subscriptions.objects.filter(id=subscription.id).update(**subscription_updates)
 
             return json_response(
@@ -310,10 +339,9 @@ class GetSubscriptionDetailsAPIView(APIView):
             user = request.cur_user
 
             # Fetch the user's subscription details
-            subscriptions = Subscriptions.objects.filter(user_id=user.id)
-
-            # Check if the user has any subscriptions
-            if not subscriptions.exists():
+            try:
+                subscription = Subscriptions.objects.get(user_id=user.id)
+            except Subscriptions.DoesNotExist:
                 return json_response(
                     message="No subscriptions found for the user",
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -321,10 +349,20 @@ class GetSubscriptionDetailsAPIView(APIView):
                     error="No subscriptions found"
                 )
 
-            # Serialize the subscription details
-            serializer = SubscriptionsSerializer(subscriptions, many=True)
+            # Construct the result data
+            result_data = {
+                "id": str(subscription.id),
+                "product_identifier": subscription.product_identifier,
+                "price": str(subscription.price),
+                "currency": subscription.currency,
+                "os": subscription.os,
+                "start_date": subscription.start_date.strftime("%Y-%m-%d %H:%M:%S"),
+                "end_date": subscription.end_date.strftime("%Y-%m-%d %H:%M:%S"),
+                "status": subscription.status,
+            }
+
             return json_response(
-                result=serializer.data,
+                result=result_data,
                 message="Subscription details fetched successfully",
                 status_code=status.HTTP_200_OK,
                 success=True
