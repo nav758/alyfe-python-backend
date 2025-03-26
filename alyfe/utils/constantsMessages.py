@@ -64,7 +64,7 @@ class SocialConst:
     INVITATION_ALREADY_SENT= "Invitation already sent"
     INVITATION_SENT = "Invitation sent"
     CANT_INVITE_YOURSELF="Can't invite yourself"
-    FAMILY_MEMBERS_NOT_FOUND= "Members not found"
+    FAMILY_MEMBERS_NOT_FOUND= "No members yet!"
     MEMBER_NOT_FOUND= "Member not found"
     MEMBERS_FETCHED= "Member fetched"
     CANNOT_DELETE_MEMBER='You cannot delete this member'
