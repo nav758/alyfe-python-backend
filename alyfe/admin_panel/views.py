@@ -46,8 +46,8 @@ class AdminDashboardView(APIView):
                 "total_user": user_count,
                 "active_user": active_user_count,
                 "inactive_user": inactive_user_count,
-                "total_revenue": subscription,
-                "active_subscriptions": total_revenue,
+                "total_revenue": total_revenue,
+                "active_subscriptions": subscription,
                 "tatal_shared_messages": total_shared_messages,
             }
             return json_response(

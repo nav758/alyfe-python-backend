@@ -154,7 +154,7 @@ class UpdateSubscriptionAPIView(APIView):
             subscription.price = data.get("price", subscription.price)
             subscription.currency = data.get("currency", subscription.currency)
             subscription.os = data.get("os", subscription.os)
-            subscription.status = data.get("status", subscription.status)
+            subscription.status = data.get("status", subscription.status,SubscriptionStatus.ACTIVE)
             subscription.user_uuid = data.get("user_uuid",subscription.user_uuid)
 
             # Validate and update start_date and end_date
