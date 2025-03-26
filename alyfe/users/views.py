@@ -1130,6 +1130,7 @@ class UserDetailView(APIView):
                 "id": user.id,
                 "fullname": user.fullname,
                 "mobile_no": user.phone_no,
+                "country_code": user.country_code,
                 "profile_pic_url": user.profile_pic_url,
                 "email": user.email,
                 "status": user.status,
