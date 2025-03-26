@@ -17,7 +17,7 @@ from datetime import datetime
 from django.core.paginator import Paginator
 import math
 from django.utils.timezone import now, timedelta
-
+from django.db.models import Sum
 
 class AdminDashboardView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
@@ -33,13 +33,21 @@ class AdminDashboardView(APIView):
             inactive_user_count = User.objects.filter(
                 status="inactive", role="user"
             ).count()
+            subscription = Subscriptions.objects.filter(status="active").count()
+            total_revenue = (
+                Subscriptions.objects.aggregate(
+                    total_price=Sum("price")
+                )["total_price"]
+                or 0
+            )
+
             total_shared_messages = Messages.objects.all().count()
             user_data = {
                 "total_user": user_count,
                 "active_user": active_user_count,
                 "inactive_user": inactive_user_count,
-                "total_revenue": 0,
-                "active_subscriptions": 0,
+                "total_revenue": subscription,
+                "active_subscriptions": total_revenue,
                 "tatal_shared_messages": total_shared_messages,
             }
             return json_response(
@@ -125,7 +133,9 @@ class UsersDetailslogView(APIView):
             start_date = request.query_params.get("start_date", None)
             end_date = request.query_params.get("end_date", None)
 
-            user_data = User.objects.filter(role="user", deleted_at = None).order_by("-created_at")
+            user_data = User.objects.filter(role="user", deleted_at=None).order_by(
+                "-created_at"
+            )
             if search_query:
                 user_data = user_data.filter(
                     Q(fullname__icontains=search_query)
@@ -147,10 +157,9 @@ class UsersDetailslogView(APIView):
                         result={},
                         message="Invalid date format. Use YYYY-MM-DD.",
                     )
-            
+
             users_list = user_data.all()
 
-            
             users_list = user_data.all()
             """ PAGINATION """
             page_number = int(request.GET.get("page")) if request.GET.get("page") else 1
@@ -162,7 +171,6 @@ class UsersDetailslogView(APIView):
                 paginator = Paginator(users_list, limit)
                 page_obj = paginator.get_page(page_number)
                 users_list_data = list(page_obj.object_list)
-                
 
             response_data = [
                 {
@@ -171,7 +179,9 @@ class UsersDetailslogView(APIView):
                     "email": user.email,
                     "phone_no": user.phone_no,
                     "role": user.role,
-                    "total_shared_messages": Messages.objects.filter(sender_id=user.id).count(),
+                    "total_shared_messages": Messages.objects.filter(
+                        sender_id=user.id
+                    ).count(),
                     "status": user.status,
                     "created_at": user.created_at,
                     "updated_at": user.updated_at,
@@ -237,9 +247,17 @@ class UserDetailViewBYUserId(APIView):
                     "role": user.role,
                     "status": user.status,
                     "total_shared_messages": total_shared_messages,
-                    "subscription_plan": subscription_plan.plan_type if subscription else "No Subscription",
-                    "expiry_date": subscription.end_date if subscription else "No Subscription",
-                    "purchase_on": subscription.start_date if subscription else "No Subscription",
+                    "subscription_plan": (
+                        subscription_plan.plan_type
+                        if subscription
+                        else "No Subscription"
+                    ),
+                    "expiry_date": (
+                        subscription.end_date if subscription else "No Subscription"
+                    ),
+                    "purchase_on": (
+                        subscription.start_date if subscription else "No Subscription"
+                    ),
                     "created_at": user.created_at,
                     "updated_at": user.updated_at,
                 }
@@ -266,9 +284,6 @@ class UserDetailViewBYUserId(APIView):
                 error=str(e),
             )
 
-
-
-
     def patch(self, request):
         try:
             user_id = request.query_params.get("user_id")
@@ -293,14 +308,10 @@ class UserDetailViewBYUserId(APIView):
                 error=str(e),
             )
 
-
-
-
     def delete(self, request):
         try:
             # Authenticate user
             user_id = request.query_params.get("user_id")
-            
 
             # Manually check if user exists
             try:
@@ -324,7 +335,6 @@ class UserDetailViewBYUserId(APIView):
                     error=UserErrorConst.USER_ALREADY_DELETED,
                 )
 
-
             # Delete associated device records
             UserDevice.objects.filter(user_id=user_to_delete.id).delete()
 
@@ -341,7 +351,6 @@ class UserDetailViewBYUserId(APIView):
                 success=True,
                 result={},
                 message="User deleted successfully",
-                
             )
         except Exception as e:
             return json_response(
@@ -351,9 +360,6 @@ class UserDetailViewBYUserId(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-
-
-
 
 
 class ResetPasswordByOldPasswordView(APIView):
@@ -366,16 +372,16 @@ class ResetPasswordByOldPasswordView(APIView):
             old_password = request.data.get("old_password")
             new_password = request.data.get("new_password")
             confirm_password = request.data.get("confirm_password")
-            
+
             if not CheckValidations.validate_password(new_password):
-                    return json_response(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        success=False,
-                        result={},
-                        message=ErrorConst.INVALID_PASSWORD,
-                        error=ErrorConst.INVALID_PASSWORD,
-                    )
-            
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message=ErrorConst.INVALID_PASSWORD,
+                    error=ErrorConst.INVALID_PASSWORD,
+                )
+
             try:
                 user = User.objects.get(id=user_id)
             except User.DoesNotExist:
@@ -393,15 +399,15 @@ class ResetPasswordByOldPasswordView(APIView):
                     result={},
                     message="Old password is incorrect",
                 )
-                
-            if new_password != confirm_password:  
+
+            if new_password != confirm_password:
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
                     message="New password and confirm password does not match",
-                )   
-                
+                )
+
             if old_password == new_password:
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -412,7 +418,7 @@ class ResetPasswordByOldPasswordView(APIView):
                 )
             user.set_password(new_password)
             user.save()
-            
+
             return json_response(
                 status_code=status.HTTP_200_OK,
                 success=True,
@@ -427,7 +433,8 @@ class ResetPasswordByOldPasswordView(APIView):
                 message="Something went wrong",
                 error=str(e),
             )
-        
+
+
 class MessagelogView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
@@ -442,9 +449,9 @@ class MessagelogView(APIView):
             limit = int(request.query_params.get("limit", 10))
 
             # Base query: Filter out deleted messages and order by creation time
-            messages_data = Messages.objects.filter(deleted_at=None).order_by("-created_at")
-            
-            
+            messages_data = Messages.objects.filter(deleted_at=None).order_by(
+                "-created_at"
+            )
 
             # Apply date range filter
             if start_date:
@@ -458,9 +465,10 @@ class MessagelogView(APIView):
                     Q(title__icontains=search_query)
                     | Q(desc__icontains=search_query)
                     | Q(event_type__icontains=search_query)
-                    | Q(sender_id__fullname__icontains=search_query)  # Filter by sender's fullname
+                    | Q(
+                        sender_id__fullname__icontains=search_query
+                    )  # Filter by sender's fullname
                 )
-
 
             # Paginate the queryset
             paginator = Paginator(messages_data, limit)
@@ -469,22 +477,21 @@ class MessagelogView(APIView):
             # Manually construct the response data
             rows = []
             for message in page_obj:
-                
-                rows.append({
-                    "id": str(message.id),
-                    "upload_date": message.created_at.strftime("%d-%m-%Y"),
-                    "title": message.title,
-                    "desc": message.desc,
-                    "event_type": message.event_type,
-                    "media_url": message.media_url,
-                    "scheduled_date_time": message.scheduled_date_time.isoformat(),
-                    "sender_name": message.sender_id.fullname, 
-                    "sender_email": message.sender_id.email,  
-                    "sender_id": message.sender_id.id,                                     
-                })
-                
-                
-            
+
+                rows.append(
+                    {
+                        "id": str(message.id),
+                        "upload_date": message.created_at.strftime("%d-%m-%Y"),
+                        "title": message.title,
+                        "desc": message.desc,
+                        "event_type": message.event_type,
+                        "media_url": message.media_url,
+                        "scheduled_date_time": message.scheduled_date_time.isoformat(),
+                        "sender_name": message.sender_id.fullname,
+                        "sender_email": message.sender_id.email,
+                        "sender_id": message.sender_id.id,
+                    }
+                )
 
             # Custom response structure
             response_data = {
@@ -510,6 +517,8 @@ class MessagelogView(APIView):
                 "error": str(e),
             }
             return Response(error_response)
+
+
 class MessagesharedView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
@@ -526,8 +535,8 @@ class MessagesharedView(APIView):
                 )
             try:
                 message = Messages.objects.get(id=message_id)
-                sender_id =  str(message.sender_id.id)
-                
+                sender_id = str(message.sender_id.id)
+
             except Messages.DoesNotExist:
                 return json_response(
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -535,10 +544,9 @@ class MessagesharedView(APIView):
                     result={},
                     message="Message not found",
                 )
-            
-            
+
             shared = MessageReceivers.objects.filter(message_id=message_id)
-            
+
             if not shared:
                 return json_response(
                     status_code=status.HTTP_200_OK,
@@ -546,19 +554,21 @@ class MessagesharedView(APIView):
                     result={
                         "receiver_name": "No receiver found",
                         "receiver_relation": "No relation found",
-                        },
+                    },
                     message="reciver not found",
                 )
-            
+
             print(shared)
             for s in shared:
                 receiver_id_mail = s.receiver_id.email
                 # print(receiver_id_mail)
                 print(receiver_id_mail, "shivam54367@gmail.com")
-                relation = FamilyMember.objects.filter(receiver_mail=receiver_id_mail, sender_id=sender_id)
+                relation = FamilyMember.objects.filter(
+                    receiver_mail=receiver_id_mail, sender_id=sender_id
+                )
                 print(relation)
-                
-                response_data =[
+
+                response_data = [
                     {
                         "receiver_name": s.receiver_id.fullname,
                         "receiver_relation": relation[0].relation,
@@ -569,8 +579,8 @@ class MessagesharedView(APIView):
                         "receiver_created_at": s.receiver_id.created_at,
                         "receiver_updated_at": s.receiver_id.updated_at,
                     }
-                for s in shared
-            ]
+                    for s in shared
+                ]
             return json_response(
                 status_code=status.HTTP_200_OK,
                 result=response_data,
@@ -584,8 +594,9 @@ class MessagesharedView(APIView):
                 message="Something went wrong",
                 error=str(e),
             )
-            
-class MessageDetailView(APIView):    
+
+
+class MessageDetailView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
 
@@ -623,6 +634,7 @@ class MessageDetailView(APIView):
                 error=str(e),
             )
 
+
 class UserDeleteView(APIView):
 
     def delete(self, request):
@@ -633,7 +645,7 @@ class UserDeleteView(APIView):
                     status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     message="User ID is required",
-                    result={}
+                    result={},
                 )
 
             user = User.objects.get(id=id)
@@ -651,7 +663,7 @@ class UserDeleteView(APIView):
                 status_code=status.HTTP_404_NOT_FOUND,
                 success=False,
                 message="User not found",
-                result={}
+                result={},
             )
 
         except Exception as e:
@@ -660,5 +672,79 @@ class UserDeleteView(APIView):
                 success=False,
                 message="Something went wrong",
                 error=str(e) if e else "Unknown error",
-                result={}
+                result={},
             )
+
+
+class PaymentsLogView(APIView):
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        try:
+            # Extract query parameters for filtering
+            search_query = request.query_params.get("search", "")
+            start_date = request.query_params.get("start_date", None)
+            end_date = request.query_params.get("end_date", None)
+            page_number = int(request.query_params.get("page", 1))
+            limit = int(request.query_params.get("limit", 10))
+
+            # Base query: Filter active subscriptions
+            subscriptions = Subscriptions.objects.filter(deleted_at=None).order_by("-created_at")
+
+            # Apply search filter
+            if search_query:
+                subscriptions = subscriptions.filter(
+                    Q(user__fullname__icontains=search_query) |
+                    Q(transaction_id__icontains=search_query) |
+                    Q(plan__plan_type__icontains=search_query)
+                )
+
+            # Apply date range filter
+            if start_date:
+                start_date = datetime.strptime(start_date, "%Y-%m-%d").date()
+                subscriptions = subscriptions.filter(created_at__date__gte=start_date)
+            if end_date:
+                end_date = datetime.strptime(end_date, "%Y-%m-%d").date()
+                subscriptions = subscriptions.filter(created_at__date__lte=end_date)
+
+            # Paginate the queryset
+            paginator = Paginator(subscriptions, limit)
+            page_obj = paginator.get_page(page_number)
+
+            # Construct the response data
+            rows = []
+            for subscription in page_obj:
+                rows.append({
+                    "username": subscription.user.fullname,
+                    "transaction_id": subscription.transaction_id,
+                    "subscription_type": subscription.plan.plan_type,
+                    "amount": subscription.price,
+                    "currency": subscription.currency,
+                    "created_at": subscription.created_at,
+                })
+
+            # Custom response structure
+            response_data = {
+                "status_code": status.HTTP_200_OK,
+                "success": True,
+                "result": {
+                    "rows": rows,
+                    "count": paginator.count,
+                },
+                "message": "Payments log fetched successfully",
+                "error": "",
+            }
+
+            return Response(response_data)
+
+        except Exception as e:
+            # Error response structure
+            error_response = {
+                "status_code": status.HTTP_500_INTERNAL_SERVER_ERROR,
+                "success": False,
+                "result": {},
+                "message": "Something went wrong",
+                "error": str(e),
+            }
+            return Response(error_response)

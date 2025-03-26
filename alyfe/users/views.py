@@ -1205,6 +1205,7 @@ class UserDetailView(APIView):
                     "fullname": serialize_user_data.get("fullname"),
                     "mobile_no": serialize_user_data.get("phone_no"),
                     "username": serialize_user_data.get("username"),
+                    "country_code": serialize_user_data.get("country_code"),
                     "is_private": serialize_user_data.get("is_private"),
                     "profile_pic_url": serialize_user_data.get("profile_pic_url"),
                     "is_phone_verified": serialize_user_data.get("is_phone_verified"),
