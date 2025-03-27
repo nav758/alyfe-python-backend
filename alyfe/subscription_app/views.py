@@ -9,6 +9,7 @@ from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
 import jwt
 from datetime import datetime
 from django.utils.timezone import make_aware
+import pytz
 
 class FetchPlanAPIView(APIView):
     authentication_classes = [TokenAuthentication]
@@ -61,10 +62,18 @@ class InitiateSubscriptionAPIView(APIView):
         try:
             plan = SubscriptionPlans.objects.get(id=plan_id)
 
+            # Convert start_date and end_date to timezone-aware datetimes
+            if start_date:
+                start_date = make_aware(datetime.fromisoformat(start_date))
+            if end_date:
+                end_date = make_aware(datetime.fromisoformat(end_date))
+
             subscription, created = Subscriptions.objects.get_or_create(
                 user_id=user.id,
                 defaults={
                     "plan": plan,
+                    "plan_name": plan.name,
+                    "plan_duration": plan.duration,
                     "receipt_data": receipt_data,
                     "transaction_id": transaction_id,
                     "original_transaction_id": original_transaction_id,
@@ -90,6 +99,8 @@ class InitiateSubscriptionAPIView(APIView):
 
                 # Update existing subscription
                 subscription.plan = plan
+                subscription.plan_name = plan.name
+                subscription.plan_duration = plan.duration
                 subscription.receipt_data = receipt_data
                 subscription.transaction_id = transaction_id
                 subscription.original_transaction_id = original_transaction_id
@@ -154,33 +165,13 @@ class UpdateSubscriptionAPIView(APIView):
             subscription.price = data.get("price", subscription.price)
             subscription.currency = data.get("currency", subscription.currency)
             subscription.os = data.get("os", subscription.os)
-            subscription.status = data.get("status", subscription.status,SubscriptionStatus.ACTIVE)
-            subscription.user_uuid = data.get("user_uuid",subscription.user_uuid)
-
-            # Validate and update start_date and end_date
-            start_date = data.get("start_date")
-            end_date = data.get("end_date")
-            if start_date:
-                try:
-                    subscription.start_date = make_aware(datetime.fromisoformat(start_date))
-                except ValueError:
-                    return json_response(
-                        message="Invalid start_date format. Expected ISO 8601 format (YYYY-MM-DDTHH:MM:SS).",
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        success=False,
-                        error="Invalid start_date format",
-                    )
-            if end_date:
-                try:
-                    subscription.end_date = make_aware(datetime.fromisoformat(end_date))
-                except ValueError:
-                    return json_response(
-                        message="Invalid end_date format. Expected ISO 8601 format (YYYY-MM-DDTHH:MM:SS).",
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        success=False,
-                        error="Invalid end_date format",
-                    )
-
+            subscription.status = data.get("status", subscription.status)
+            subscription.user_uuid = data.get("user_uuid", subscription.user_uuid)
+            subscription.plan_name = data.get("plan_name", subscription.plan_name)
+            subscription.plan_duration = data.get("plan_duration", subscription.plan_duration)
+            subscription.start_date = data.get("start_date")
+            subscription.end_date = data.get("end_date")
+            
             # Save the updated subscription
             subscription.save()
 
