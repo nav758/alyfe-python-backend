@@ -1133,6 +1133,8 @@ class UserDetailView(APIView):
                 "country_code": user.country_code,
                 "profile_pic_url": user.profile_pic_url,
                 "email": user.email,
+                "is_email_verified": user.is_email_verified,
+                "is_phone_verified": user.is_phone_verified,
                 "status": user.status,
                 "user_type": user.role,
                 "createdAt": user.created_at,
@@ -1189,6 +1191,15 @@ class UserDetailView(APIView):
                     message="Invalid phone number",
                     error="Invalid phone number",
                 )
+            if user.phone_no != phone_no:
+                if User.objects.filter(phone_no=phone_no).exists():
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="Phone number already exists",
+                        error="Phone number already exists",
+                    )
 
             user_data = {
                 "fullname": fullname,

@@ -49,6 +49,8 @@ class Subscriptions(models.Model):
     os = models.CharField(max_length=50, null=True, blank=True , choices=OsType.choices)  
     start_date = models.DateTimeField( null=True ,blank =True)
     end_date = models.DateTimeField(null=True ,blank =True)
+    plan_name = models.CharField(max_length=200, null=True, blank=True)
+    plan_duration = models.CharField(max_length=20, null=True, blank=True)
     user_uuid = models.CharField(max_length=500, null=True ,blank =True)
     status = models.CharField(max_length=20, choices=SubscriptionStatus.choices)
     created_at = models.DateTimeField(auto_now_add=True)
