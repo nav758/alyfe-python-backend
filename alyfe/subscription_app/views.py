@@ -51,6 +51,7 @@ class InitiateSubscriptionAPIView(APIView):
         os = data.get("os", None)
         user_uuid = data.get("user_id")
 
+
         if not plan_id:
             return json_response(
                 message="Plan ID is required",
@@ -72,8 +73,6 @@ class InitiateSubscriptionAPIView(APIView):
                 user_id=user.id,
                 defaults={
                     "plan": plan,
-                    "plan_name": plan.name,
-                    "plan_duration": plan.duration,
                     "receipt_data": receipt_data,
                     "transaction_id": transaction_id,
                     "original_transaction_id": original_transaction_id,
@@ -99,8 +98,6 @@ class InitiateSubscriptionAPIView(APIView):
 
                 # Update existing subscription
                 subscription.plan = plan
-                subscription.plan_name = plan.name
-                subscription.plan_duration = plan.duration
                 subscription.receipt_data = receipt_data
                 subscription.transaction_id = transaction_id
                 subscription.original_transaction_id = original_transaction_id
