@@ -1194,7 +1194,7 @@ class UserDetailView(APIView):
             if user.phone_no != phone_no:
                 if User.objects.filter(phone_no=phone_no).exists():
                     return json_response(
-                        status_code=status.HTTP_400_BAD_REQUEST,
+                        status_code=status.HTTP_200_OK,
                         success=False,
                         result={},
                         message="Phone number already exists",

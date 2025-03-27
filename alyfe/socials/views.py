@@ -168,7 +168,7 @@ class MemberView(APIView):
             member_data = member_serializer.data
 
             emails = [member["receiver_mail"]
-                      for member in member_data if member["receiver_mail"]]
+                    for member in member_data if member["receiver_mail"]]
             users = User.objects.filter(
                 email__in=emails, status='active', deleted_at=None)
 
@@ -192,10 +192,10 @@ class MemberView(APIView):
                     continue
 
                 member["receiver_id"] = receiver_user.id
-                member["profile_pic_url"] = user.profile_pic_url
-                member["fullname"] = user.fullname
+                member["profile_pic_url"] = receiver_user.profile_pic_url
+                member["fullname"] = receiver_user.fullname
                 member.pop("receiver_mail", None)
-
+                
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
