@@ -10,6 +10,11 @@ from .serializers import *
 from django.db import transaction
 from django.utils import timezone
 from django.core.paginator import Paginator
+import os
+# from pushjack import APNSClient
+# from pushjack import APNSMessage
+# from pushjack import APNSClient, APNSMessage
+
 
 # Create your views here.
 
@@ -681,14 +686,11 @@ class MessageViewById(APIView):
                     result=message_data,
                 )
 
-            result_data = {
-                "message": message_serializer.data,
-            }
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.MESSAGE_FETCHED,
-                result=result_data,
+                result=message_serializer.data,
             )
 
         except Exception as e:
@@ -1196,3 +1198,70 @@ class NotificationView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+
+# apns2==0.7.2
+
+# class push(APIView):
+#     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+#     def post(self, request):
+
+#         device_token = 'YOUR_DEVICE_TOKEN'
+#         message = "Hello, this is a test push notification"
+#         send_ios_push_notification(device_token, message)
+
+
+# from apns2.client import APNsClient
+# from apns2.payload import Payload
+# from apns2.credentials import TokenCredentials
+
+# def send_ios_push_notification(device_token, message):
+#     # Configuration
+#     p12_certificate_path =os.getenv('P12_FILE_PATH')
+#     p12_certificate_password =os.getenv('P12_PASSWORD')
+#     # bundle_id = 'com.your.app.bundleid'
+#     #     
+#     # Initialize client
+#     # For development (sandbox) environment:
+#     client = APNsClient(
+#         credentials=p12_certificate_path,
+#         password=p12_certificate_password,
+#         use_sandbox=True,
+#         # use_alternative_port=False
+#     )
+    
+#     # For production environment:
+#     # client = APNsClient(
+#     #     credentials=p12_certificate_path,
+#     #     password=p12_certificate_password,
+#     #     use_sandbox=False,
+#     #     use_alternative_port=False
+#     # )
+    
+#     # Create notification payload
+#     payload = Payload(
+#         alert=message,  # Main message
+#         sound="default",            # Play default notification sound
+#         badge=1,                    # App icon badge number
+#         # custom={"key": "value"}     # Any custom data you want to send
+#     )
+    
+#     # Send notification
+#     try:
+#         client.send_notification(
+#             device_token,
+#             payload,
+#             # topic=bundle_id
+#         )
+#         print("Push notification sent successfully!")
+#     except Exception as e:
+#         print(f"Failed to send push notification: {str(e)}")
+    
+
+
+# from pushjack import APNsClient
+
+# client = APNsClient('path/to/your/cert.pem', use_sandbox=True)
+
+# # Send a simple push notification
+# client.send('device_token', message="Hello World", badge=1)
