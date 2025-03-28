@@ -253,11 +253,11 @@ class UserRegisterView(APIView):
                         )
                     # Fetch subscription and message creation status
                     subscription = Subscriptions.objects.filter(user_id=user.id).first()
-                    subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                    subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
                     messages_count = Messages.objects.filter(sender_id=user.id).count()
-                    messages_creation_allowed = True
+                    subscription_required_for_message_creation = True
                     if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                        messages_creation_allowed = False
+                        subscription_required_for_message_creation = False
 
                     response_data = {
                         "id": user.id,
@@ -271,7 +271,7 @@ class UserRegisterView(APIView):
                         "status": user.status,
                         "user_type": user.role,
                         "subscription": subscription_data,
-                        "messages_creation_allowed": messages_creation_allowed,
+                        "subscription_required_for_message_creation": subscription_required_for_message_creation,
                         "createdAt": user.created_at,
                         "updatedAt": user.updated_at,
                         "deletedAt": user.deleted_at,
@@ -411,11 +411,11 @@ class UserLoginView(APIView):
 
                 # Fetch subscription and message creation status
                 subscription = Subscriptions.objects.filter(user_id=user.id).first()
-                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
-                messages_creation_allowed = True
+                subscription_required_for_message_creation = True
                 if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                    messages_creation_allowed = False
+                    subscription_required_for_message_creation = False
 
                 # Prepare response
                 response_data = {
@@ -430,7 +430,7 @@ class UserLoginView(APIView):
                     "status": user.status,
                     "user_type": user.role,
                     "subscription_data": subscription_data,
-                    "messages_creation_allowed": messages_creation_allowed,
+                    "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "createdAt": user.created_at,
                     "updatedAt": user.updated_at,
                     "deletedAt": user.deleted_at,
@@ -625,11 +625,11 @@ class SocialLoginView(APIView):
                     
                 # Fetch subscription and message creation status
                 subscription = Subscriptions.objects.filter(user_id=user_data.id).first()
-                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
                 messages_count = Messages.objects.filter(sender_id=user_data.id).count()
-                messages_creation_allowed = True
+                subscription_required_for_message_creation = True
                 if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                    messages_creation_allowed = False
+                    subscription_required_for_message_creation = False
                 
                 
 
@@ -645,7 +645,7 @@ class SocialLoginView(APIView):
                     "status": user_data.status,
                     "user_type": user_data.role,
                     "subscription": subscription_data,
-                    "messages_creation_allowed": messages_creation_allowed,
+                    "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "createdAt": user_data.created_at,
                     "updatedAt": user_data.updated_at,
                     "deletedAt": user_data.deleted_at,
@@ -865,11 +865,11 @@ class OTPVerificationForMobileLoginView(APIView):
             
             # Fetch subscription and message creation status
             subscription = Subscriptions.objects.filter(user_id=user.id).first()
-            subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+            subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
             messages_count = Messages.objects.filter(sender_id=user.id).count()
-            messages_creation_allowed = True
+            subscription_required_for_message_creation = True
             if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                messages_creation_allowed = False
+                subscription_required_for_message_creation = False
 
             response_data = {
                 "id": user.id,
@@ -883,7 +883,7 @@ class OTPVerificationForMobileLoginView(APIView):
                 "status": user.status,
                 "user_type": user.role,
                 "subscription": subscription_data,
-                "messages_creation_allowed": messages_creation_allowed,
+                "subscription_required_for_message_creation": subscription_required_for_message_creation,
                 "createdAt": user.created_at,
                 "updatedAt": user.updated_at,
                 "deletedAt": user.deleted_at,
@@ -1138,11 +1138,11 @@ class UserDetailView(APIView):
             user = User.objects.get(id=user_id)
             # Fetch subscription and message creation status
             subscription = Subscriptions.objects.filter(user_id=user.id).first()
-            subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+            subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
             messages_count = Messages.objects.filter(sender_id=user.id).count()
-            messages_creation_allowed = True
+            subscription_required_for_message_creation = True
             if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                messages_creation_allowed = False
+                subscription_required_for_message_creation = False
             response_data = {
                 "id": user.id,
                 "fullname": user.fullname,
@@ -1155,7 +1155,7 @@ class UserDetailView(APIView):
                 "status": user.status,
                 "user_type": user.role,
                 "subscription": subscription_data,
-                "messages_creation_allowed": messages_creation_allowed,
+                "subscription_required_for_message_creation": subscription_required_for_message_creation,
                 "createdAt": user.created_at,
                 "updatedAt": user.updated_at,
                 "deletedAt": user.deleted_at,
@@ -1210,34 +1210,34 @@ class UserDetailView(APIView):
                     message="Invalid phone number",
                     error="Invalid phone number",
                 )
-            if user.phone_no != phone_no:
-                if User.objects.filter(phone_no=phone_no).exists():
-                    return json_response(
-                        status_code=status.HTTP_200_OK,
-                        success=False,
-                        result={},
-                        message="Phone number already exists",
-                        error="Phone number already exists",
-                    )
-
-            user_data = {
+            if user.phone_no == phone_no:
+                user_data = {
                 "fullname": fullname,
                 "phone_no": phone_no,
                 "country_code": country_code,
-                "is_phone_verified": False,
+                "is_phone_verified": True,
                 "profile_pic_url": profile_pic_url,
             }
+            else:
+                user_data = {
+                                "fullname": fullname,
+                                "phone_no": phone_no,
+                                "country_code": country_code,
+                                "is_phone_verified": False,
+                                "profile_pic_url": profile_pic_url,
+                            }
+            
             serialize_user = UsersSerializer(user, data=user_data)
             if serialize_user.is_valid():
                 serialize_user.save()
                 serialize_user_data = serialize_user.data
                 # Fetch subscription and message creation status
                 subscription = Subscriptions.objects.filter(user_id=user.id).first()
-                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
-                messages_creation_allowed = True
+                subscription_required_for_message_creation = True
                 if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
-                    messages_creation_allowed = False
+                    subscription_required_for_message_creation = False
                 response_data = {
                     "id": serialize_user_data.get("id"),
                     "fullname": serialize_user_data.get("fullname"),
@@ -1249,7 +1249,7 @@ class UserDetailView(APIView):
                     "is_phone_verified": serialize_user_data.get("is_phone_verified"),
                     "is_email_verified": serialize_user_data.get("is_email_verified"),
                     "subscription": subscription_data,
-                    "messages_creation_allowed": messages_creation_allowed,
+                    "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "role": serialize_user_data.get("role"),
                     "email": serialize_user_data.get("email"),
                     "status": serialize_user_data.get("status"),
@@ -1885,25 +1885,44 @@ class RefreshAccessToken(APIView):
             )
             
             
-# class DevicetokenUpdate(APIView):
-#         authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+class DevicetokenUpdate(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
-#     def post(self, request):
-#         try:
-#             data = request.data
-#             device_token = data.get("device_token")
-#             device_id = data.get("device_id")
-#             device_type = data.get("device_type")
-#             os = data.get("os")
-#             user = request.cur_user
+    def post(self, request):
+        try:
+            data = request.data
+            device_token = data.get("device_token")
+            device_id = data.get("device_id")
+            device_type = data.get("device_type")
+            os = data.get("os")
+            user = request.cur_user
 
-#             try:
-#                 user_device = UserDevice.objects.get(user_id=user.id)
-#                 user_device.device_token = device_token
-#                 user_device.device_id = device_id
-#                 user_device.device_type = device_type
-#                 user_device.os = os
-#                 user_device.save()
-#                 return json_response(
+            try:
+                device = UserDevice.objects.get(user_id=user.id)
+                device.device_token = device_token 
+                device.device_id = device_id
+                device.device_type = device_type
+                device.os = os
+                device.save()
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result={},
+                    message="Device token updated successfully",
+                )
+            except UserDevice.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message=UserErrorConst.USER_NOT_FOUND,
+                )
 
-#                 )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )

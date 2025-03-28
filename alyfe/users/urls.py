@@ -17,6 +17,7 @@ urlpatterns = [
     path('mobile/login/verify/', OTPVerificationForMobileLoginView.as_view(), name="mobile verify"),
     path('unverified-users/', UnverifyEmailAndPhone.as_view(), name="unverified users"),
     path('token/refresh/', RefreshAccessToken.as_view(), name="refresh token"),
+    path('device-token/update/', DevicetokenUpdate.as_view(), name="device token update"),
     
 ]
 
