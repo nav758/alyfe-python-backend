@@ -17,7 +17,9 @@ from .serializers import (
     SessionSerializer,
     OTPSerializer,
 )
-
+from subscription_app.models import Subscriptions
+from socials.models import *
+from subscription_app.serializers import SubscriptionsSerializer
 import jwt
 import requests
 from django.conf import settings
@@ -51,7 +53,7 @@ logger = logging.getLogger(__name__)
 def send_sms(to_phone_number, message):
     account_sid = os.getenv("TWILIO_ACCOUNT_SID")
     auth_token = os.getenv("TWILIO_AUTH_TOKEN")
-    from_phone_number = +18285481142
+    from_phone_number = +18287603770
 
     # Initialize Twilio Client
     client = Client(account_sid, auth_token)
@@ -249,6 +251,13 @@ class UserRegisterView(APIView):
                             result={},
                             status_code=status.HTTP_401_UNAUTHORIZED,
                         )
+                    # Fetch subscription and message creation status
+                    subscription = Subscriptions.objects.filter(user_id=user.id).first()
+                    subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                    messages_count = Messages.objects.filter(sender_id=user.id).count()
+                    messages_creation_allowed = True
+                    if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                        messages_creation_allowed = False
 
                     response_data = {
                         "id": user.id,
@@ -261,6 +270,8 @@ class UserRegisterView(APIView):
                         "is_phone_verified": user.is_phone_verified,
                         "status": user.status,
                         "user_type": user.role,
+                        "subscription": subscription_data,
+                        "messages_creation_allowed": messages_creation_allowed,
                         "createdAt": user.created_at,
                         "updatedAt": user.updated_at,
                         "deletedAt": user.deleted_at,
@@ -299,13 +310,14 @@ class UserLoginView(APIView):
         try:
             with transaction.atomic():
                 data = request.data
-                email = data.get("email", None)
-                password = data.get("password", None)
-                device_token = data.get("device_token", None)
-                device_id = data.get("device_id", None)
-                device_type = data.get("device_type", None)
-                os = data.get("os", None)
+                email = data.get("email")
+                password = data.get("password")
+                device_token = data.get("device_token")
+                device_id = data.get("device_id")
+                device_type = data.get("device_type")
+                os = data.get("os")
 
+                # Validate required fields
                 required_fields = {
                     "Email": email,
                     "Password": password,
@@ -313,139 +325,99 @@ class UserLoginView(APIView):
                     "Device type": device_type,
                     "OS": os,
                 }
-
-                if validation_response := CheckValidations.check_missing_fields(
-                    required_fields=required_fields
-                ):
+                if validation_response := CheckValidations.check_missing_fields(required_fields):
                     return validation_response
 
+                # Validate email and password format
                 if not CheckValidations.validate_email(email):
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
-                        result={},
                         message=ErrorConst.INVALID_EMAIL,
                         error=ErrorConst.INVALID_EMAIL,
                     )
-
                 if not CheckValidations.validate_password(password):
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
-                        result={},
                         message=ErrorConst.INVALID_PASSWORD,
                         error=ErrorConst.INVALID_PASSWORD,
                     )
 
-                try:
-                    user = User.objects.get(email=email)
-                except User.DoesNotExist as e:
+                # Fetch user and validate status
+                user = User.objects.filter(email=email).first()
+                if not user or user.deleted_at or user.status != STATUS_CHOICES.ACTIVE:
                     return json_response(
                         status_code=status.HTTP_403_FORBIDDEN,
                         success=False,
-                        result={},
                         message=UserErrorConst.INVALID_USER_CONST,
-                        error=str(e),
+                        error=UserErrorConst.INVALID_USER_CONST,
                     )
 
-                user = authenticate(email=email, password=password)
-                if not user:
+                # Authenticate user
+                if not authenticate(email=email, password=password):
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
-                        result={},
                         message=ErrorConst.INVALID_CREDENTIALS,
                         error=ErrorConst.INVALID_CREDENTIALS,
                     )
 
-                if user.status != STATUS_CHOICES.ACTIVE:
-                    return json_response(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        success=False,
-                        result={},
-                        message=UserErrorConst.USER_INACTIVE,
-                        error=UserErrorConst.USER_INACTIVE,
-                    )
-
+                # Generate tokens
                 tokens = get_tokens(user)
 
-                try:
-                    device_data = {
-                        "user_id": user.id,
-                        "device_token": device_token,
-                        "device_id": device_id,
-                        "device_type": device_type,
-                        "os": os,
-                    }
-
-                    existing_device = UserDevice.objects.filter(
-                        user_id=user.id, device_id=device_id
-                    ).first()
-
-                    if existing_device:
-                        existing_device.device_token = device_token
-                        existing_device.device_type = device_type
-                        existing_device.os = os
-                        existing_device.save()
-                        user_device_serializer = None
-                    else:
-                        user_device_serializer = UserDeviceSerializer(data=device_data)
-
-                        if not user_device_serializer.is_valid():
-                            return json_response(
-                                success=False,
-                                message="Invalid device data",
-                                error=user_device_serializer.errors,
-                                result={},
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                            )
-
+                # Handle device data
+                device_data = {
+                    "user_id": user,  # Pass the User instance instead of user.id
+                    "device_token": device_token,
+                    "device_id": device_id,
+                    "device_type": device_type,
+                    "os": os,
+                }
+                existing_device = UserDevice.objects.filter(user_id=user.id, device_id=device_id).first()
+                if existing_device:
+                    for field, value in device_data.items():
+                        setattr(existing_device, field, value)
+                    existing_device.save()
+                else:
+                    user_device_serializer = UserDeviceSerializer(data=device_data)
+                    if user_device_serializer.is_valid():
                         user_device_serializer.save()
+                    else:
+                        return json_response(
+                            success=False,
+                            message="Invalid device data",
+                            error=user_device_serializer.errors,
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                        )
 
-                        existing_session = Sessions.objects.filter(
-                            user_id=user.id,
-                            user_device_id=user_device_serializer.data.get("id"),
-                        ).first()
-                        if existing_session:
-                            # Update the existing session with new tokens
-                            existing_session.access_token = tokens.get("access_token")
-                            existing_session.refresh_token = tokens.get("refresh_token")
-                            # existing_session.last_login = timezone.now()
-                            existing_session.save()
-                        else:
-                            # Create a new session if not found
-                            serialize_session_data = {
-                                "user_id": user.id,
-                                "access_token": tokens.get("access_token"),
-                                "refresh_token": tokens.get("refresh_token"),
-                                "user_device_id": (
-                                    user_device_serializer.data.get("id")
-                                    if user_device_serializer
-                                    else existing_device.id
-                                ),
-                            }
-                            session_serializer = SessionSerializer(
-                                data=serialize_session_data
-                            )
-                            if session_serializer.is_valid():
-                                session_serializer.save()
-                            else:
-                                return json_response(
-                                    success=False,
-                                    message="Session not valid",
-                                    error=session_serializer.errors,
-                                    result={},
-                                    status_code=status.HTTP_401_UNAUTHORIZED,
-                                )
-
-                except Exception as e:
+                # Handle session data
+                session_data = {
+                    "user_id": user.id,
+                    "access_token": tokens.get("access_token"),
+                    "refresh_token": tokens.get("refresh_token"),
+                    "user_device_id": existing_device.id if existing_device else user_device_serializer.data.get("id"),
+                }
+                session_serializer = SessionSerializer(data=session_data)
+                if session_serializer.is_valid():
+                    session_serializer.save()
+                else:
                     return json_response(
                         success=False,
-                        message="Error processing device data",
-                        error=str(e),
-                        result={},
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        message="Session not valid",
+                        error=session_serializer.errors,
+                        status_code=status.HTTP_401_UNAUTHORIZED,
                     )
+
+                # Fetch subscription and message creation status
+                subscription = Subscriptions.objects.filter(user_id=user.id).first()
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                messages_count = Messages.objects.filter(sender_id=user.id).count()
+                messages_creation_allowed = True
+                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    messages_creation_allowed = False
+
+                # Prepare response
                 response_data = {
                     "id": user.id,
                     "fullname": user.fullname,
@@ -457,6 +429,8 @@ class UserLoginView(APIView):
                     "is_phone_verified": user.is_phone_verified,
                     "status": user.status,
                     "user_type": user.role,
+                    "subscription_data": subscription_data,
+                    "messages_creation_allowed": messages_creation_allowed,
                     "createdAt": user.created_at,
                     "updatedAt": user.updated_at,
                     "deletedAt": user.deleted_at,
@@ -474,7 +448,6 @@ class UserLoginView(APIView):
             return json_response(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,
-                result={},
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
@@ -526,7 +499,14 @@ class SocialLoginView(APIView):
                     social_signup_type=social_signup_type,
                     social_signup_id=social_signup_id,
                 ).first()
-
+                
+                if user_data.status == "inactive":
+                    return json_response(
+                        success=False,
+                        message="User is inactive",
+                        error="User is inactive",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                    )
                 if not user_data and email:
                     user_data = User.objects.filter(email=email).first()
                     if user_data:
@@ -642,6 +622,16 @@ class SocialLoginView(APIView):
                         message="Something went wrong",
                         error=str(e),
                     )
+                    
+                # Fetch subscription and message creation status
+                subscription = Subscriptions.objects.filter(user_id=user_data.id).first()
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                messages_count = Messages.objects.filter(sender_id=user_data.id).count()
+                messages_creation_allowed = True
+                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    messages_creation_allowed = False
+                
+                
 
                 response_data = {
                     "id": user_data.id,
@@ -654,6 +644,8 @@ class SocialLoginView(APIView):
                     "is_phone_verified": user_data.is_phone_verified,
                     "status": user_data.status,
                     "user_type": user_data.role,
+                    "subscription": subscription_data,
+                    "messages_creation_allowed": messages_creation_allowed,
                     "createdAt": user_data.created_at,
                     "updatedAt": user_data.updated_at,
                     "deletedAt": user_data.deleted_at,
@@ -716,6 +708,14 @@ class MobileLoginView(APIView):
                     result={},
                     message="User not found",
                     error="User not found",
+                )
+            if user.status != "active":
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="User is not active",
+                    error="User is not active",
                 )
 
             # otp = str(random.randint(100000, 999999))
@@ -862,6 +862,14 @@ class OTPVerificationForMobileLoginView(APIView):
             )
 
             tokens = get_tokens(user)
+            
+            # Fetch subscription and message creation status
+            subscription = Subscriptions.objects.filter(user_id=user.id).first()
+            subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+            messages_count = Messages.objects.filter(sender_id=user.id).count()
+            messages_creation_allowed = True
+            if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                messages_creation_allowed = False
 
             response_data = {
                 "id": user.id,
@@ -874,6 +882,8 @@ class OTPVerificationForMobileLoginView(APIView):
                 "is_phone_verified": user.is_phone_verified,
                 "status": user.status,
                 "user_type": user.role,
+                "subscription": subscription_data,
+                "messages_creation_allowed": messages_creation_allowed,
                 "createdAt": user.created_at,
                 "updatedAt": user.updated_at,
                 "deletedAt": user.deleted_at,
@@ -1126,6 +1136,13 @@ class UserDetailView(APIView):
         try:
             user_id = request.cur_user.id
             user = User.objects.get(id=user_id)
+            # Fetch subscription and message creation status
+            subscription = Subscriptions.objects.filter(user_id=user.id).first()
+            subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+            messages_count = Messages.objects.filter(sender_id=user.id).count()
+            messages_creation_allowed = True
+            if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                messages_creation_allowed = False
             response_data = {
                 "id": user.id,
                 "fullname": user.fullname,
@@ -1137,6 +1154,8 @@ class UserDetailView(APIView):
                 "is_phone_verified": user.is_phone_verified,
                 "status": user.status,
                 "user_type": user.role,
+                "subscription": subscription_data,
+                "messages_creation_allowed": messages_creation_allowed,
                 "createdAt": user.created_at,
                 "updatedAt": user.updated_at,
                 "deletedAt": user.deleted_at,
@@ -1212,6 +1231,13 @@ class UserDetailView(APIView):
             if serialize_user.is_valid():
                 serialize_user.save()
                 serialize_user_data = serialize_user.data
+                # Fetch subscription and message creation status
+                subscription = Subscriptions.objects.filter(user_id=user.id).first()
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+                messages_count = Messages.objects.filter(sender_id=user.id).count()
+                messages_creation_allowed = True
+                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    messages_creation_allowed = False
                 response_data = {
                     "id": serialize_user_data.get("id"),
                     "fullname": serialize_user_data.get("fullname"),
@@ -1222,6 +1248,9 @@ class UserDetailView(APIView):
                     "profile_pic_url": serialize_user_data.get("profile_pic_url"),
                     "is_phone_verified": serialize_user_data.get("is_phone_verified"),
                     "is_email_verified": serialize_user_data.get("is_email_verified"),
+                    "subscription": subscription_data,
+                    "messages_creation_allowed": messages_creation_allowed,
+                    "role": serialize_user_data.get("role"),
                     "email": serialize_user_data.get("email"),
                     "status": serialize_user_data.get("status"),
                     "user_type": serialize_user_data.get("role"),

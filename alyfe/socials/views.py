@@ -11,6 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.core.paginator import Paginator
 import os
+from subscription_app.models import Subscriptions
 # from pushjack import APNSClient
 # from pushjack import APNSMessage
 # from pushjack import APNSClient, APNSMessage
@@ -173,6 +174,11 @@ class MemberView(APIView):
                 email__in=emails, status='active', deleted_at=None)
 
             user_dict = {user.email: user for user in users}
+
+            member_data = [
+                member for member in member_data
+                if user_dict.get(member.get("receiver_mail"))
+            ]
 
             for member in member_data:
                 email = member.get("receiver_mail")
@@ -1265,3 +1271,5 @@ class NotificationView(APIView):
 
 # # Send a simple push notification
 # client.send('device_token', message="Hello World", badge=1)
+
+
