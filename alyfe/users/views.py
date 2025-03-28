@@ -1883,3 +1883,27 @@ class RefreshAccessToken(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+            
+            
+# class DevicetokenUpdate(APIView):
+#         authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+#     def post(self, request):
+#         try:
+#             data = request.data
+#             device_token = data.get("device_token")
+#             device_id = data.get("device_id")
+#             device_type = data.get("device_type")
+#             os = data.get("os")
+#             user = request.cur_user
+
+#             try:
+#                 user_device = UserDevice.objects.get(user_id=user.id)
+#                 user_device.device_token = device_token
+#                 user_device.device_id = device_id
+#                 user_device.device_type = device_type
+#                 user_device.os = os
+#                 user_device.save()
+#                 return json_response(
+
+#                 )
