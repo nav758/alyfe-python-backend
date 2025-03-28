@@ -1898,7 +1898,7 @@ class DevicetokenUpdate(APIView):
             user = request.cur_user
 
             try:
-                device = UserDevice.objects.get(user_id=user.id)
+                device = UserDevice.objects.get(user_id=user.id, device_id=device_id)
                 device.device_token = device_token 
                 device.device_id = device_id
                 device.device_type = device_type
