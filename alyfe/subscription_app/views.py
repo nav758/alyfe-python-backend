@@ -282,7 +282,7 @@ class SubscriptionWebhookAPIView(APIView):
                 )
             elif status_value == SubscriptionStatus.EXPIRED: 
                 subscription_updates['status'] = SubscriptionStatus.EXPIRED
-                self.handle_expired_subscription(user, 'ios')
+                self.handle_expired_subscription( 'ios')
             elif status_value == SubscriptionStatus.CANCELLED: 
                 subscription_updates['deleted_at'] = datetime.now()
                 subscription_updates['status'] = SubscriptionStatus.CANCELLED
@@ -313,7 +313,7 @@ class SubscriptionWebhookAPIView(APIView):
             'status': SubscriptionStatus.ACTIVE
         }
 
-    def handle_expired_subscription(self, user, device_type):
+    def handle_expired_subscription(self, device_type):
         """Handle expired subscription logic"""
         # Implement your expiration logic here
         pass
@@ -332,25 +332,17 @@ class GetSubscriptionDetailsAPIView(APIView):
             except Subscriptions.DoesNotExist:
                 return json_response(
                     message="No subscriptions found for the user",
-                    status_code=status.HTTP_404_NOT_FOUND,
+                    status_code=status.HTTP_200_OK,
                     success=False,
                     error="No subscriptions found"
                 )
 
             # Construct the result data
-            result_data = {
-                "id": str(subscription.id),
-                "product_identifier": subscription.product_identifier,
-                "price": str(subscription.price),
-                "currency": subscription.currency,
-                "os": subscription.os,
-                "start_date": subscription.start_date.strftime("%Y-%m-%d %H:%M:%S"),
-                "end_date": subscription.end_date.strftime("%Y-%m-%d %H:%M:%S"),
-                "status": subscription.status,
-            }
+            subscription_data = SubscriptionsSerializer(subscription).data if subscription else "not subscribed"
+
 
             return json_response(
-                result=result_data,
+                result=subscription_data,
                 message="Subscription details fetched successfully",
                 status_code=status.HTTP_200_OK,
                 success=True
