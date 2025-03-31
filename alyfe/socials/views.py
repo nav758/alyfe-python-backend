@@ -10,15 +10,8 @@ from .serializers import *
 from django.db import transaction
 from django.utils import timezone
 from django.core.paginator import Paginator
-import os
+from utils.utilities import run_notification
 from subscription_app.models import Subscriptions
-# from pushjack import APNSClient
-# from pushjack import APNSMessage
-# from pushjack import APNSClient, APNSMessage
-
-
-# Create your views here.
-
 
 def accept_request(email):
     try:
@@ -95,6 +88,14 @@ class InviteMemberView(APIView):
                 if notification_serializer.is_valid():
                     notification_serializer.save()
 
+                try:
+                    user_device = UserDevice.objects.get(user_id = member.id)
+                    device_token = user_device.device_token
+                    message = body
+                    run_notification(device_token, message)
+                except:
+                    pass
+
             except User.DoesNotExist:
                 pass
 
@@ -113,7 +114,7 @@ class InviteMemberView(APIView):
                 send_mail(
                     subject="invitation link",
                     message=f"link-",
-                    from_email="shivam.kushwaha@appventurez.com",
+                    from_email="mail@alyfe.ai",
                     recipient_list=[receiver_mail],
                 )
 
@@ -139,11 +140,7 @@ class InviteMemberView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-
-            # member_exists = FamilyMember.objects.filter(sender_id=user.id, receiver_mail=receiver_mail).exists()
-            # if member_exists:
-            #     return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message='The invitation has already been sent', error='The invitation has already been sent')
-
+        
 
 class MemberView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -269,7 +266,7 @@ class MemberByIdView(APIView):
             )
 
 
-def delete_member(email):
+def delete_from_member(email):
     try:
         try:
             members = FamilyMember.objects.filter(receiver_mail=email)
@@ -585,17 +582,25 @@ class MessageView(APIView):
                                 receiver_user = User.objects.get(
                                     id=receiver_id)
 
-                                message = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
+                                body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
 
                                 notification_data = {
                                     "user_id": receiver_user.id,
                                     "notification_type": NotificationType.NEW_MESSAGE,
-                                    "body": message,
+                                    "body": body,
                                 }
                                 notification_serializer = NotificationSerializer(
                                     data=notification_data)
                                 if notification_serializer.is_valid():
                                     notification_serializer.save()
+
+                                try:
+                                    user_device = UserDevice.objects.get(user_id = receiver_user.id)
+                                    device_token = user_device.device_token
+                                    message = body
+                                    run_notification(device_token, message)
+                                except UserDevice.DoesNotExist:
+                                    pass
 
                             else:
                                 return json_response(
@@ -1215,71 +1220,15 @@ class NotificationView(APIView):
                 error=str(e),
             )
 
-# apns2==0.7.2
+class push(APIView):
+    # authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
-# class push(APIView):
-#     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    def post(self, request):
 
-#     def post(self, request):
+        device_token = '969705bbfecafc9a1da9cef0fb7b875d8a10dc8eb141b2189ede8909df983be6'
+        message = "Hello, this is a test push notification"
+        run_notification(device_token, message)
 
-#         device_token = 'YOUR_DEVICE_TOKEN'
-#         message = "Hello, this is a test push notification"
-#         send_ios_push_notification(device_token, message)
-
-
-# from apns2.client import APNsClient
-# from apns2.payload import Payload
-# from apns2.credentials import TokenCredentials
-
-# def send_ios_push_notification(device_token, message):
-#     # Configuration
-#     p12_certificate_path =os.getenv('P12_FILE_PATH')
-#     p12_certificate_password =os.getenv('P12_PASSWORD')
-#     # bundle_id = 'com.your.app.bundleid'
-#     #     
-#     # Initialize client
-#     # For development (sandbox) environment:
-#     client = APNsClient(
-#         credentials=p12_certificate_path,
-#         password=p12_certificate_password,
-#         use_sandbox=True,
-#         # use_alternative_port=False
-#     )
-    
-#     # For production environment:
-#     # client = APNsClient(
-#     #     credentials=p12_certificate_path,
-#     #     password=p12_certificate_password,
-#     #     use_sandbox=False,
-#     #     use_alternative_port=False
-#     # )
-    
-#     # Create notification payload
-#     payload = Payload(
-#         alert=message,  # Main message
-#         sound="default",            # Play default notification sound
-#         badge=1,                    # App icon badge number
-#         # custom={"key": "value"}     # Any custom data you want to send
-#     )
-    
-#     # Send notification
-#     try:
-#         client.send_notification(
-#             device_token,
-#             payload,
-#             # topic=bundle_id
-#         )
-#         print("Push notification sent successfully!")
-#     except Exception as e:
-#         print(f"Failed to send push notification: {str(e)}")
-    
-
-
-# from pushjack import APNsClient
-
-# client = APNsClient('path/to/your/cert.pem', use_sandbox=True)
-
-# # Send a simple push notification
-# client.send('device_token', message="Hello World", badge=1)
+        return json_response(success=True, status_code=status.HTTP_200_OK, message="sent")
 
 

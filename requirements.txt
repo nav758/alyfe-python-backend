@@ -7,4 +7,5 @@ twilio==9.4.5
 drf-yasg==1.21.8
 django-cors-headers==4.7.0
 django-sslserver==0.22
+aioapns==3.3.1
 # Python 3.10.12
