@@ -1900,7 +1900,7 @@ class RefreshAccessToken(APIView):
             except TokenError as e:
                 # Handle invalid or expired refresh token
                 return json_response(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
                     message="Invalid or expired refresh token",
