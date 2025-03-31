@@ -470,6 +470,16 @@ class MessageView(APIView):
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing")
                 message_receivers = request.data.get("message_receivers", None)
+                
+                subscription = Subscriptions.objects.exclude(status="pending").filter(user_id=user.id).first()
+                messages_count = Messages.objects.filter(sender_id=user.id).count()
+                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_200_OK,
+                        message=SocialConst.SUBSCRIPTION_REQUIRED_FOR_MESSAGE_CREATION,
+                        error=SocialConst.SUBSCRIPTION_REQUIRED_FOR_MESSAGE_CREATION,
+                    )
 
                 required_fields = {
                     "title": title,
