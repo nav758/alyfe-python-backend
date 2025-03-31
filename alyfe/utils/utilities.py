@@ -6,7 +6,9 @@ import re
 from datetime import datetime
 from django.core.exceptions import ValidationError
 from datetime import datetime
-
+from aioapns import APNs, NotificationRequest, PushType
+import asyncio
+import os
 
 
 def json_response(status_code, success=True, result={}, message="", error=None):
@@ -111,3 +113,55 @@ def format_date(timestamp):
     
     formatted_date = dt_object.strftime("%b %d, %Y")
     return formatted_date
+
+
+
+# import asyncio
+# import os
+# from aioapns import APNs, NotificationRequest, PushType
+
+# Use print statements instead of logging
+
+async def send_apns_notification(device_token, message):
+    try:
+        # Initialize the APNs client with the .p8 key
+        apns_client = APNs(
+            key=str(os.getenv('P8_FILE_PATH')),  # Convert to string if needed
+            key_id=os.getenv('KEY_ID'),
+            team_id=os.getenv('TEAM_ID'),
+            topic=os.getenv('BUNDLE_ID'),
+            use_sandbox=True  # Set to False for production
+        )
+
+        print("APNs client initialized successfully.")
+
+        # Create the notification request
+        request = NotificationRequest(
+            device_token=device_token,
+            message={
+                "aps": {
+                    "alert": message,
+                    "badge": 1,
+                    "sound": "default"
+                }
+            },
+            push_type=PushType.ALERT
+        )
+
+        print("Sending APNs notification...")
+
+        # Send the notification
+        await apns_client.send_notification(request)
+
+        print("Notification sent successfully.")
+    except Exception as e:
+        print(f"Failed to send notification: {e}")
+
+# Run the async function
+def run_notification(device_token, message):
+    try:
+        asyncio.run(send_apns_notification(device_token, message))
+    except Exception as e:
+        print(f"Error running notification: {e}")
+
+

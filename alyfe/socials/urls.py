@@ -12,5 +12,6 @@ urlpatterns = [
     path('add-receiver/', MessageReceiverView.as_view()),
     path('remove-receiver/<str:id>/', MessageReceiverByIdView.as_view()),
     path('notifications/', NotificationView.as_view()),
+    path('push/', push.as_view()),
 
 ]
