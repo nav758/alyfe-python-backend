@@ -997,7 +997,7 @@ class GenerateOTPView(APIView):
             send_mail(
                 subject="Password Reset Request",
                 message=f"Your verification code is {otp}. It will expire in 2 minutes.",
-                from_email=os.getenv("EMAIL_HOST_USER"),
+                from_email="mail@alyfe.ai",
                 recipient_list=[email],
             )
         elif delivery_method == "sms":
@@ -1521,7 +1521,7 @@ class PasswordForgot(APIView):
                 send_mail(
                     subject="Password Reset Request",
                     message=f"Your password reset code is {otp_code}. It will expire in 2 minutes.",
-                    from_email=os.getenv("EMAIL_HOST_USER"),
+                    from_email="mail@alyfe.ai",
                     recipient_list=[email],
                 )
                 # except:
