@@ -226,6 +226,7 @@ class SubscriptionWebhookAPIView(APIView):
         try:
             # Parse request data
             request_data = request.data
+            print(request_data)
 
             # Decode the signed payload
             signed_payload = jwt.decode(

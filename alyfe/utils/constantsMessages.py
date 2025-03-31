@@ -79,3 +79,4 @@ class SocialConst:
     MESSAGE_DELETED ="Message deleted successfully"
     CANNOT_DELETE_MESSAGE='You cannot delete this message'
     CANNOT_EDIT_MESSAGE='You cannot edit this message'
+    SUBSCRIPTION_REQUIRED_FOR_MESSAGE_CREATION="Subscription required for message creation"
