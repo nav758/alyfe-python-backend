@@ -1358,6 +1358,7 @@ class UserDetailView(APIView):
 
             # Delete associated device records
             FamilyMember.objects.filter(receiver_mail=user_to_delete.email).delete()
+            FamilyMember.objects.filter(sender_id=user_to_delete.id).delete()
             # Delete associated session records
             # Sessions.objects.filter(user_id=user_to_delete.id).delete()
 
