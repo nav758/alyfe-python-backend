@@ -12,6 +12,13 @@ from django.utils import timezone
 from django.core.paginator import Paginator
 from utils.utilities import run_notification
 from subscription_app.models import Subscriptions
+# from pushjack import APNSClient
+# from pushjack import APNSMessage
+# from pushjack import APNSClient, APNSMessage
+from utils.template import send_invite_template  
+
+# Create your views here.
+
 
 def accept_request(email):
     try:
@@ -42,7 +49,8 @@ class InviteMemberView(APIView):
             receiver_mail = request.data.get("receiver_mail")
             relation = request.data.get("relation")
             custom_relation = request.data.get("custom_relation", None)
-
+            if receiver_mail: 
+                receiver_mail = str(receiver_mail).strip().lower()
             required_fields = {
                 "receiver_mail": receiver_mail, "relation": relation}
 
@@ -110,12 +118,11 @@ class InviteMemberView(APIView):
             member_serializer = FamilyMemberSerializer(data=member_data)
             if member_serializer.is_valid():
                 member_serializer.save()
-
-                send_mail(
-                    subject="invitation link",
-                    message=f"link-",
-                    from_email="mail@alyfe.ai",
-                    recipient_list=[receiver_mail],
+                invite_link = f"https://example.com/invite?token=abc123"  
+                send_invite_template(
+                    receiver_mail=receiver_mail,
+                    name=receiver_mail,
+                    invite_link=invite_link,
                 )
 
             else:

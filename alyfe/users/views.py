@@ -43,6 +43,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from socials.models import *
 import logging
+from utils.template import *
 
 load_dotenv()
 
@@ -120,12 +121,13 @@ class UserRegisterView(APIView):
                     "Device type": device_type,
                     "OS": os,
                 }
-
+                if email: 
+                    email = str(email).strip().lower()
                 if validation_response := CheckValidations.check_missing_fields(
                     required_fields=required_fields
                 ):
                     return validation_response
-
+                print("Email : ", email)
                 if not CheckValidations.validate_email(email):
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
@@ -326,9 +328,12 @@ class UserLoginView(APIView):
                     "Device type": device_type,
                     "OS": os,
                 }
+                
                 if validation_response := CheckValidations.check_missing_fields(required_fields):
                     return validation_response
-
+                if email: 
+                    email = str(email).strip().lower()
+                
                 # Validate email and password format
                 if not CheckValidations.validate_email(email):
                     return json_response(
@@ -517,7 +522,8 @@ class SocialLoginView(APIView):
             ):
                 logger.warning(f"Validation Failed: {validation_response.data}")
                 return validation_response
-
+            if email: 
+                email = str(email).strip().lower()
             if email:
                 accept_request(email=email)
 
@@ -946,7 +952,8 @@ class GenerateOTPView(APIView):
         otp_type = request.data.get(
             "otp_type"
         )  # e.g., 'email_verification' or 'phone_verification'
-
+        if email: 
+            email = str(email).strip().lower()
         if not email and not phone_no:
             return json_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -994,11 +1001,10 @@ class GenerateOTPView(APIView):
 
         # Send the OTP via email or SMS
         if delivery_method == "email":
-            send_mail(
-                subject="Password Reset Request",
-                message=f"Your verification code is {otp}. It will expire in 2 minutes.",
-                from_email="mail@alyfe.ai",
-                recipient_list=[email],
+            send_email_verification_template(
+                receiver_mail=email,
+                name=user.fullname,
+                otp=otp,
             )
         elif delivery_method == "sms":
             phone_no = f"{country_code}{phone_no}"
@@ -1351,15 +1357,12 @@ class UserDetailView(APIView):
                 )
 
             # Delete associated device records
-            UserDevice.objects.filter(user_id=user_to_delete.id).delete()
-
+            FamilyMember.objects.filter(receiver_mail=user_to_delete.email).delete()
             # Delete associated session records
             # Sessions.objects.filter(user_id=user_to_delete.id).delete()
 
-            user_to_delete.deleted_at = now()
-            user_to_delete.status = STATUS_CHOICES.INACTIVE
-            User.objects.filter(id=user_to_delete.id).delete()
-            user_to_delete.save()
+            # hard delete user
+            user_to_delete.delete()
 
             return json_response(
                 status_code=status.HTTP_200_OK,
@@ -1438,7 +1441,7 @@ class UserLogoutView(APIView):
 
         except AuthenticationFailed as e:
             return json_response(
-                status_code=status.HTTP_401_UNAUTHORIZED,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 success=False,
                 result={},
                 message="Authentication failed.",
@@ -1462,7 +1465,9 @@ class PasswordForgot(APIView):
         try:
             data = request.data
             email = data.get("email", None)
-
+            
+            if email:
+                email = str(email).strip().lower()
             required_fields = {
                 "Email": email,
             }
@@ -1492,13 +1497,13 @@ class PasswordForgot(APIView):
                     error=str(e),
                 )
 
-            # Check already generated otp code and delete opt's
+            # Check already generated OTP code and delete existing OTPs
             existing_otp = OTPRequests.objects.filter(user_id=user_data.id)
             if existing_otp:
                 existing_otp.delete()
-            # Generate OTP and send otp to email
+
+            # Generate OTP and send it via email
             otp_code = random.randint(100000, 999999)
-            # otp_code = 123456
             otp_expiry_time = now() + timedelta(minutes=10)
             delivery_method = "email"
             otp_type = "email_verification"
@@ -1512,26 +1517,11 @@ class PasswordForgot(APIView):
             }
             otp_serializer = OTPSerializer(data=otp_data)
 
-            # Send email using SMTP and sent on devices logged in by same user
-
             if otp_serializer.is_valid():
                 otp_serializer.save()
 
-                # try:
-                send_mail(
-                    subject="Password Reset Request",
-                    message=f"Your password reset code is {otp_code}. It will expire in 2 minutes.",
-                    from_email="mail@alyfe.ai",
-                    recipient_list=[email],
-                )
-                # except:
-                #     return json_response(
-                #         status_code=status.HTTP_400_BAD_REQUEST,
-                #         success=False,
-                #         result={},
-                #         message="Error while sending email",
-                #         error=otp_serializer.errors,
-                #     )
+                # Use the email template to send the OTP
+                send_email_template(receiver_mail=email, name=user_data.fullname, otp=otp_code)
 
                 print("OTP : ", otp_serializer.data)
             else:

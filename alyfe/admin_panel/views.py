@@ -334,17 +334,17 @@ class UserDetailViewBYUserId(APIView):
                     message=UserErrorConst.USER_ALREADY_DELETED,
                     error=UserErrorConst.USER_ALREADY_DELETED,
                 )
+                
+            FamilyMember.objects.filter(recevier_mail=user_to_delete.email).delete()
 
             # Delete associated device records
-            UserDevice.objects.filter(user_id=user_to_delete.id).delete()
+            # UserDevice.objects.filter(user_id=user_to_delete.id).delete()
 
             # Delete associated session records
             # Sessions.objects.filter(user_id=user_to_delete.id).delete()
 
-            user_to_delete.deleted_at = now()
-            user_to_delete.status = STATUS_CHOICES.INACTIVE
-            User.objects.filter(id=user_to_delete.id).delete()
-            user_to_delete.save()
+            # hard delete user
+            user_to_delete.delete()
 
             return json_response(
                 status_code=status.HTTP_200_OK,
