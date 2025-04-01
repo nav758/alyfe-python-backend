@@ -256,7 +256,7 @@ class SubscriptionWebhookAPIView(APIView):
             # Save webhook logs
             WebhookLog.objects.create(
                 logs=request_data,
-                user_uuid = 'user_uuid',
+                user_uuid = signed_transaction_info.get('appAccountToken'),
                 device_type='ios'
             )
 
