@@ -48,7 +48,7 @@ def get_format_date(value):
 class CheckValidations:
     def check_missing_fields(required_fields):
         missing_fields = [key for key,
-                          value in required_fields.items() if value is None]
+                        value in required_fields.items() if value is None]
         if missing_fields:
             return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False, result={}, message=f"Missing Fields : {', '.join(missing_fields)}", error=f"Missing Fields : {', '.join(missing_fields)}")
 
@@ -58,7 +58,7 @@ class CheckValidations:
         return True
     
     def validate_phone(phone_no):
-        phone_pattern = re.compile(r"^\+?[0-9]{10,15}$")  # Supports optional + and 10-15 digits
+        phone_pattern = re.compile(r"^\+?[0-9]{1,15}$")  # Supports optional + and 1-15 digits
         return bool(phone_pattern.match(phone_no))
 
     # def validate_password(value):
