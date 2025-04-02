@@ -522,26 +522,26 @@ class SocialLoginView(APIView):
             ):
                 logger.warning(f"Validation Failed: {validation_response.data}")
                 return validation_response
-            if email: 
-                email = str(email).strip().lower()
+
             if email:
+                email = str(email).strip().lower()
                 accept_request(email=email)
 
             with transaction.atomic():
-                user_data = None
-
                 user_data = User.objects.filter(
                     social_signup_type=social_signup_type,
                     social_signup_id=social_signup_id,
                 ).first()
-                
-                if user_data.status == "inactive":
+
+                # Handle case where user_data is None
+                if user_data and user_data.status == "inactive":
                     return json_response(
                         success=False,
                         message="User is inactive",
                         error="User is inactive",
                         status_code=status.HTTP_400_BAD_REQUEST,
                     )
+
                 if not user_data and email:
                     user_data = User.objects.filter(email=email).first()
                     if user_data:
@@ -551,6 +551,7 @@ class SocialLoginView(APIView):
                         user_data.save()
 
                 if not user_data:
+                    # Create a new user if no existing user is found
                     user_data = User.objects.create(
                         email=email,
                         fullname=fullname,
@@ -657,7 +658,7 @@ class SocialLoginView(APIView):
                         message="Something went wrong",
                         error=str(e),
                     )
-                    
+
                 # Fetch subscription and message creation status
                 subscription = Subscriptions.objects.exclude(status="pending").filter(user_id=user_data.id).first()
                 subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
@@ -666,8 +667,6 @@ class SocialLoginView(APIView):
 
                 if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
                     subscription_required_for_message_creation = True
-                
-                
 
                 response_data = {
                     "id": user_data.id,
