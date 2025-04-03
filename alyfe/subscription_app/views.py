@@ -221,12 +221,17 @@ class CancelSubscriptionAPIView(APIView):
 
 
 class SubscriptionWebhookAPIView(APIView):
-    
     def post(self, request, *args, **kwargs):
         try:
             # Parse request data
             request_data = request.data
-            print(request_data)
+            if not request_data.get("signedPayload"):
+                return json_response(
+                    message="Missing signedPayload in request",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    error="Invalid payload",
+                )
 
             # Decode the signed payload
             signed_payload = jwt.decode(
@@ -234,12 +239,34 @@ class SubscriptionWebhookAPIView(APIView):
                 options={"verify_signature": False}
             )
 
-            # Extract data fields
+            # Validate required fields in signed payload
+            if 'data' not in signed_payload or 'signedTransactionInfo' not in signed_payload['data']:
+                return json_response(
+                    message="Invalid signedPayload structure",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    error="Missing required fields in signedPayload",
+                )
+
+            # Decode the signed transaction info
             signed_transaction_info = jwt.decode(
                 signed_payload['data']['signedTransactionInfo'],
                 options={"verify_signature": False}
             )
-            status_value = signed_payload['data']['status']
+
+            # Validate required fields in signed transaction info
+            required_fields = [
+                'subscriptionGroupIdentifier', 'originalTransactionId',
+                'expiresDate', 'purchaseDate', 'price', 'appAccountToken'
+            ]
+            for field in required_fields:
+                if field not in signed_transaction_info:
+                    return json_response(
+                        message=f"Missing field {field} in signedTransactionInfo",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        error=f"Missing field {field}",
+                    )
 
             # Extract transaction details
             transaction_data = {
@@ -251,73 +278,95 @@ class SubscriptionWebhookAPIView(APIView):
                 'user_uuid': signed_transaction_info.get('appAccountToken')
             }
 
-            
+            # Log the transaction data for debugging
+            print("Transaction Data:", transaction_data)
 
             # Save webhook logs
             WebhookLog.objects.create(
                 logs=request_data,
-                user_uuid = signed_transaction_info.get('appAccountToken'),
+                user_uuid=transaction_data['user_uuid'],
                 device_type='ios'
             )
 
-            # Find subscription
+            # Process the subscription based on the status
+            status_value = signed_payload['data']['status']
             try:
-                subscription = Subscriptions.objects.get(
-                    user_uuid = signed_transaction_info.get('appAccountToken'),
-                )
-            except Subscriptions.DoesNotExist:
+                try:
+                    subscription = Subscriptions.objects.get(
+                        user_id=transaction_data['user_uuid'],
+                    )
+                except Subscriptions.DoesNotExist:
+                    return json_response(
+                        message="Subscription not found",
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        success=False,
+                        error="Subscription not found"
+                    )
+
+                # Handle subscription status
+                if status_value == 1:  # Active
+                    subscription.status = SubscriptionStatus.ACTIVE
+                    subscription.end_date = make_aware(datetime.fromtimestamp(transaction_data['expires_date'] / 1000))
+                    subscription.start_date = make_aware(datetime.fromtimestamp(transaction_data['purchase_date'] / 1000))
+                    subscription.price = transaction_data['price']
+                elif status_value == 2:  # Expired
+                    subscription.status = SubscriptionStatus.EXPIRED
+                elif status_value == 3:  # Billing retry
+                    subscription.status = SubscriptionStatus.PENDING
+                elif status_value == 4:  # Billing grace period
+                    subscription.status = SubscriptionStatus.PENDING
+                elif status_value == 5:  # Revoked due to price increase consent issue
+                    subscription.status = SubscriptionStatus.CANCELLED
+                elif status_value == 6:  # Pending free trial or intro offer
+                    subscription.status = SubscriptionStatus.PENDING
+                elif status_value == 7:  # Paused
+                    subscription.status = SubscriptionStatus.PENDING
+                elif status_value == 8:  # Revoked due to refund or user action
+                    subscription.status = SubscriptionStatus.CANCELLED
+                elif status_value == 9:  # Pending renewal due to price increase consent
+                    subscription.status = SubscriptionStatus.PENDING
+                else:
+                    return json_response(
+                        message="Unknown subscription status",
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        error="Invalid subscription status"
+                    )
+
+                # Save the updated subscription
+                subscription.save()
+
                 return json_response(
-                    message="Subscription not found",
-                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="Subscription updated successfully",
+                    status_code=status.HTTP_200_OK,
+                    success=True
+                )
+
+            except Exception as e:
+                return json_response(
+                    message="Error processing subscription",
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     success=False,
-                    error="Subscription not found"
+                    error=str(e),
                 )
 
-            # Handle different statuses
-            subscription_updates = {}
-            if status_value == SubscriptionStatus.ACTIVE: 
-                subscription_updates = self.handle_active_subscription(
-                    transaction_data['expires_date'],
-                    transaction_data['purchase_date'],
-                    transaction_data['price'],
-                )
-            elif status_value == SubscriptionStatus.EXPIRED: 
-                subscription_updates['status'] = SubscriptionStatus.EXPIRED
-                self.handle_expired_subscription( 'ios')
-            elif status_value == SubscriptionStatus.CANCELLED: 
-                subscription_updates['deleted_at'] = datetime.now()
-                subscription_updates['status'] = SubscriptionStatus.CANCELLED
-
-            
-            Subscriptions.objects.filter(id=subscription.id).update(**subscription_updates)
-
+        except jwt.DecodeError as e:
             return json_response(
-                message="Subscription updated successfully",
-                status_code=status.HTTP_200_OK,
-                success=True
+                message="Error decoding JWT",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                success=False,
+                error=str(e),
             )
-
         except Exception as e:
             return json_response(
                 message="Error processing webhook",
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 success=False,
-                error=str(e)
+                error=str(e),
             )
 
-    def handle_active_subscription(self, expires_date, purchase_date, price):
-        """Handle active subscription logic"""
-        return {
-            'end_date': expires_date,
-            'start_date': purchase_date,
-            'price': price,
-            'status': SubscriptionStatus.ACTIVE
-        }
 
-    def handle_expired_subscription(self, device_type):
-        """Handle expired subscription logic"""
-        # Implement your expiration logic here
-        pass
+            
 
 class GetSubscriptionDetailsAPIView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
@@ -333,8 +382,6 @@ class GetSubscriptionDetailsAPIView(APIView):
             except Subscriptions.DoesNotExist:
                 return json_response(
                     message="No subscriptions found for the user",
-                    status_code=status.HTTP_200_OK,
-                    success=False,
                     error="No subscriptions found"
                 )
 
