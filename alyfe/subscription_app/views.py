@@ -309,7 +309,7 @@ class SubscriptionWebhookAPIView(APIView):
                     subscription.status = SubscriptionStatus.ACTIVE
                     subscription.end_date = make_aware(datetime.fromtimestamp(transaction_data['expires_date'] / 1000))
                     subscription.start_date = make_aware(datetime.fromtimestamp(transaction_data['purchase_date'] / 1000))
-                    subscription.price = transaction_data['price']
+                    subscription.price = (transaction_data['price'] / 1000)
                 elif status_value == 2:  # Expired
                     subscription.status = SubscriptionStatus.EXPIRED
                 elif status_value == 3:  # Billing retry
