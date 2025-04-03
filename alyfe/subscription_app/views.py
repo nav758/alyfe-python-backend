@@ -232,6 +232,7 @@ class SubscriptionWebhookAPIView(APIView):
                     success=False,
                     error="Invalid payload",
                 )
+            print("request_data", request_data)
 
             # Decode the signed payload
             signed_payload = jwt.decode(
