@@ -1605,7 +1605,7 @@ class PasswordReset(APIView):
                     error=ErrorConst.INVALID_EMAIL,
                 )
 
-            pass_res = CheckValidations.validate_password(password)
+            pass_res = CheckValidations.validate_password(new_password)
             if pass_res != True:  # If the password is invalid, return the error message
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
