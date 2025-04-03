@@ -137,13 +137,14 @@ class UserRegisterView(APIView):
                         error=ErrorConst.INVALID_EMAIL,
                     )
 
-                if not CheckValidations.validate_password(password):
+                pass_res = CheckValidations.validate_password(password)
+                if pass_res != True:  # If the password is invalid, return the error message
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
                         result={},
-                        message=ErrorConst.INVALID_PASSWORD,
-                        error=ErrorConst.INVALID_PASSWORD,
+                        message=pass_res,
+                        error=pass_res,
                     )
 
                 if not CheckValidations.validate_role(role):
@@ -153,6 +154,14 @@ class UserRegisterView(APIView):
                         result={},
                         message=ErrorConst.INVALID_ROLE,
                         error=ErrorConst.INVALID_ROLE,
+                    )
+                if User.objects.filter(phone_no=phone_no).exists():
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="User already exist with this phone number",
+                        error="User already exist with this phone number",
                     )
 
                 if User.objects.filter(email=email).exists():
@@ -293,7 +302,7 @@ class UserRegisterView(APIView):
                     status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result=register_serializer.errors,
-                    message="Invalid data",
+                    message=register_serializer.errors,
                 )
 
         except Exception as e:
@@ -755,7 +764,7 @@ class MobileLoginView(APIView):
 
             otp = str(random.randint(100000, 999999))
             # otp = "123456"
-
+            print("OTP : ", otp)
             # Set expiry time to 2 minutes from now
             expires_at = timezone.now() + timezone.timedelta(minutes=2)
 
@@ -944,6 +953,7 @@ class OTPVerificationForMobileLoginView(APIView):
 
 
 class GenerateOTPView(APIView):
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         email = request.data.get("email")
         phone_no = request.data.get("phone_no")
@@ -1029,6 +1039,7 @@ class GenerateOTPView(APIView):
 
 
 class VerifyOTPView(APIView):
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         data = request.data
         otp = data.get("otp")
@@ -1556,7 +1567,7 @@ class PasswordForgot(APIView):
 
 
 class PasswordReset(APIView):
-
+    authentication_classes = [APIKeyAuthentication]
     def patch(self, request):
         try:
             data = request.data
@@ -1594,13 +1605,14 @@ class PasswordReset(APIView):
                     error=ErrorConst.INVALID_EMAIL,
                 )
 
-            if not CheckValidations.validate_password(new_password):
+            pass_res = CheckValidations.validate_password(password)
+            if pass_res != True:  # If the password is invalid, return the error message
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
-                    message=ErrorConst.INVALID_NEW_PASSWORD,
-                    error=ErrorConst.INVALID_NEW_PASSWORD,
+                    message=pass_res,
+                    error=pass_res,
                 )
 
             email = email.lower()
@@ -1692,23 +1704,18 @@ class PasswordChange(APIView):
             ):
                 return validation_response
 
-            if not CheckValidations.validate_password(new_password):
+            pass_res = CheckValidations.validate_password(new_password)
+            if pass_res != True:  # If the password is invalid, return the error message
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
-                    message=ErrorConst.INVALID_NEW_PASSWORD,
-                    error=ErrorConst.INVALID_PASSWORD,
+                    message=pass_res,
+                    error=pass_res,
                 )
+                            
 
-            if not CheckValidations.validate_password(confirm_password):
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message=ErrorConst.INVALID_CONFIRM_PASSWORD,
-                    error=ErrorConst.INVALID_PASSWORD,
-                )
+            
 
             try:
                 user_data = User.objects.get(id=current_user.id)
@@ -1744,28 +1751,7 @@ class PasswordChange(APIView):
                 user_data.password = make_password(new_password)
                 user_data.save()
 
-                # Blacklist all tokens for all logged-in devices
-                try:
-                    refresh_tokens = Sessions.objects.filter(
-                        user_id=current_user.id
-                    ).values("refresh_token")
-                    for refresh_token in refresh_tokens:
-                        token = RefreshToken(refresh_token["refresh_token"])
-                        token.blacklist()
-                except Exception as e:
-                    return json_response(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        success=False,
-                        result={},
-                        message="Something went wrong.",
-                        error=str(e),
-                    )
-
-                # Log out all previous devices for this user
-                previous_sessions = UserDevice.objects.filter(
-                    user_id__email=user_data.email
-                )
-                previous_sessions.delete()
+                
 
                 return json_response(
                     status_code=status.HTTP_201_CREATED,
@@ -1793,7 +1779,7 @@ class PasswordChange(APIView):
 
 
 class UnverifyEmailAndPhone(APIView):
-
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
 
         try:
@@ -1836,6 +1822,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 
 
 class RefreshAccessToken(APIView):
+    authentication_classes = [APIKeyAuthentication]
     def post(self, request):
         try:
             data = request.data
