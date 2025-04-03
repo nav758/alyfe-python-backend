@@ -67,7 +67,7 @@ class AdminDashboardView(APIView):
 
 
 class TotalUsersMonthWise(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
 
     def get(self, request):

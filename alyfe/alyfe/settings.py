@@ -103,7 +103,7 @@ CORS_ALLOW_HEADERS = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'middleware.authenticate.APIKeyAuthentication',
+        # 'middleware.authenticate.APIKeyAuthentication',
         # 'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'EXCEPTION_HANDLER':'middleware.exception_handler.custom_exception_handler',

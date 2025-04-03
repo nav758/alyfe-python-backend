@@ -12,7 +12,7 @@ from django.utils.timezone import make_aware
 import pytz
 
 class FetchPlanAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     def get(self, request):
         try:
             print("user", request.cur_user)
@@ -34,7 +34,7 @@ class FetchPlanAPIView(APIView):
 
 
 class InitiateSubscriptionAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
 
     def post(self, request):
         user = request.cur_user
@@ -135,7 +135,7 @@ class InitiateSubscriptionAPIView(APIView):
             )
 
 class UpdateSubscriptionAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
 
     def put(self, request):
         try:
@@ -192,7 +192,7 @@ class UpdateSubscriptionAPIView(APIView):
 
 
 class CancelSubscriptionAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     def put(self, request):
         try:
             user = request.cur_user
@@ -221,7 +221,7 @@ class CancelSubscriptionAPIView(APIView):
 
 
 class SubscriptionWebhookAPIView(APIView):
-
+    
     def post(self, request, *args, **kwargs):
         try:
             # Parse request data
@@ -320,7 +320,7 @@ class SubscriptionWebhookAPIView(APIView):
         pass
 
 class GetSubscriptionDetailsAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [TokenAuthentication, APIKeyAuthentication]
 
     def get(self, request):
         try:
