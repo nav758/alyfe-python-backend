@@ -558,7 +558,7 @@ class SocialLoginView(APIView):
                         # Update existing user with social details
                         user_data.social_signup_type = social_signup_type
                         user_data.social_signup_id = social_signup_id
-                        user_data.is_email_verified = True
+                        user_data.is_email_verified = True 
                         user_data.save()
 
                 if not user_data:
@@ -572,7 +572,7 @@ class SocialLoginView(APIView):
                         social_signup_type=social_signup_type,
                         social_signup_id=social_signup_id,
                         last_login=timezone.now(),
-                        is_email_verified=True,
+                    
                     )
 
                 tokens = get_tokens(user_data)
@@ -584,7 +584,7 @@ class SocialLoginView(APIView):
                         error="Token generation failed",
                         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     )
-
+                user_data.is_email_verified= True
                 user_data.last_login = timezone.now()
                 user_data.save()
 
