@@ -90,7 +90,7 @@ def send_email_template(receiver_mail, name, otp):
                                         <a href="#">
                                             <img
                                                 src="https://alyfes3.s3.ap-southeast-2.amazonaws.com/logo.png"
-                                                alt="logo"
+                                                alt=""
                                                 width="140px"
                                                 style="max-width: 140px"
                                             />
@@ -253,7 +253,7 @@ def send_email_verification_template(receiver_mail, name, otp):
                                         <a href="#">
                                             <img
                                                 src="https://alyfes3.s3.ap-southeast-2.amazonaws.com/logo.png"
-                                                alt="logo"
+                                                alt=""
                                                 width="140px"
                                                 style="max-width: 140px"
                                             />
@@ -418,7 +418,7 @@ def send_invite_template(receiver_mail, name, invite_link):
                                         <a href="#">
                                             <img
                                                 src="https://alyfes3.s3.ap-southeast-2.amazonaws.com/logo.png"
-                                                alt="logo"
+                                                alt=""
                                                 width="140px"
                                                 style="max-width: 140px"
                                             />
