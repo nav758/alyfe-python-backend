@@ -365,7 +365,7 @@ class UserLoginView(APIView):
                     return json_response(
                         status_code=status.HTTP_403_FORBIDDEN,
                         success=False,
-                        message=UserErrorConst.INVALID_USER_CONST,
+                        message="User not found",
                         error=UserErrorConst.INVALID_USER_CONST,
                     )
 
@@ -550,6 +550,7 @@ class SocialLoginView(APIView):
                         error="User is inactive",
                         status_code=status.HTTP_400_BAD_REQUEST,
                     )
+                
 
                 if not user_data and email:
                     user_data = User.objects.filter(email=email).first()
@@ -557,6 +558,7 @@ class SocialLoginView(APIView):
                         # Update existing user with social details
                         user_data.social_signup_type = social_signup_type
                         user_data.social_signup_id = social_signup_id
+                        user_data.is_email_verified = True
                         user_data.save()
 
                 if not user_data:
@@ -570,6 +572,7 @@ class SocialLoginView(APIView):
                         social_signup_type=social_signup_type,
                         social_signup_id=social_signup_id,
                         last_login=timezone.now(),
+                        is_email_verified=True,
                     )
 
                 tokens = get_tokens(user_data)
@@ -1504,7 +1507,7 @@ class PasswordForgot(APIView):
                     status_code=status.HTTP_403_FORBIDDEN,
                     success=False,
                     result={},
-                    message=UserErrorConst.INVALID_USER_CONST,
+                    message="User is not registered",
                     error=str(e),
                 )
 
