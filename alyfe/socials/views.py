@@ -1237,29 +1237,4 @@ class push(APIView):
         run_notification(device_token, message)
 
         return json_response(success=True, status_code=status.HTTP_200_OK, message="sent")
-
-
-# def scheduled_message():
-#     current_date_time = timezone.now()
-#     current_date = current_date_time.date()  # Current date (without time)
-#     current_hour = current_date_time.hour  # Current hour
-   
-#     message = Messages.objects.filter(scheduled_date_time__date=current_date, scheduled_date_time__hour = current_hour)
-
-#     if message.exists():
-#         message_ids = message.values_list("id", flat=True)
-#         message_receiver = MessageReceivers.objects.filter(message_id__in=message_ids)
-
-#         receiver_ids = message_receiver.values_list("receiver_id", flat=True)
-
-#         user_device = UserDevice.objects.filter(user_id__in=receiver_ids)
-
-#         body = "Great news! The message from Simon has been unlocked for you. Tap to view now."
-#         for device in user_device:
-#             device_token = device.device_token
-#             run_notification(device_token, message=body)
-
-#     else:
-#         print("No messages scheduled for this hour.")
-
-# scheduled_message()
+    
