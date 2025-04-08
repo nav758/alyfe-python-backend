@@ -226,7 +226,7 @@ class UserDetailViewBYUserId(APIView):
 
                 try:
                     total_shared_messages = Messages.objects.filter(
-                        user_id=user_id
+                        sender_id=user_id
                     ).count()
                 except Exception as e:
                     total_shared_messages = 0
@@ -253,10 +253,10 @@ class UserDetailViewBYUserId(APIView):
                         else "No Subscription"
                     ),
                     "expiry_date": (
-                        subscription.end_date if subscription else "No Subscription"
+                        subscription.end_date if subscription else None
                     ),
                     "purchase_on": (
-                        subscription.start_date if subscription else "No Subscription"
+                        subscription.start_date if subscription else None
                     ),
                     "created_at": user.created_at,
                     "updated_at": user.updated_at,
@@ -334,9 +334,11 @@ class UserDetailViewBYUserId(APIView):
                     message=UserErrorConst.USER_ALREADY_DELETED,
                     error=UserErrorConst.USER_ALREADY_DELETED,
                 )
-                
-            FamilyMember.objects.filter(recevier_mail=user_to_delete.email).delete()
-            FamilyMember.objects.filter(sender_mail=user_to_delete.email).delete()
+            try:    
+                FamilyMember.objects.filter(receiver_mail=user_to_delete.email).delete()
+                FamilyMember.objects.filter(sender_id=user_to_delete.id).delete()
+            except Exception as e:
+                pass
             # Delete associated device records
             # UserDevice.objects.filter(user_id=user_to_delete.id).delete()
 
