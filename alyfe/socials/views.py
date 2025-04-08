@@ -97,10 +97,14 @@ class InviteMemberView(APIView):
                     notification_serializer.save()
 
                 try:
-                    user_device = UserDevice.objects.filter(user_id = member.id).first()
-                    device_token = user_device.device_token
-                    message = body
-                    run_notification(device_token, message)
+                    user_device = UserDevice.objects.filter(user_id = member.id)
+                    # .order_by('-updated_at').first()
+
+                    for device in user_device:                    
+                        device_token = device.device_token
+                        message = body
+                        run_notification(device_token, message)
+
                 except:
                     pass
 
@@ -602,10 +606,18 @@ class MessageView(APIView):
                                     notification_serializer.save()
 
                                 try:
-                                    user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
-                                    device_token = user_device.device_token
-                                    message = body
-                                    run_notification(device_token, message)
+                                    # user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
+                                    # device_token = user_device.device_token
+                                    # message = body
+                                    # run_notification(device_token, message)
+
+                                    user_device = UserDevice.objects.filter(user_id = receiver_user.id)
+                                    # .order_by('-updated_at').first()
+
+                                    for device in user_device:                    
+                                        device_token = device.device_token
+                                        message = body
+                                        run_notification(device_token, message)
                                 except:
                                     pass
 
@@ -1232,7 +1244,7 @@ class push(APIView):
 
     def post(self, request):
 
-        device_token = '969705bbfecafc9a1da9cef0fb7b875d8a10dc8eb141b2189ede8909df983be6'
+        device_token = 'fc518aee24690e198ca5d006ee227a6c1b17369e807ceececf0b805180f42d53'
         message = "Hello, this is a test push notification"
         run_notification(device_token, message)
 

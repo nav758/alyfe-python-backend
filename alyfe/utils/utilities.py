@@ -131,7 +131,7 @@ async def send_apns_notification(device_token, message):
             key_id=os.getenv('KEY_ID'),
             team_id=os.getenv('TEAM_ID'),
             topic=os.getenv('BUNDLE_ID'),
-            use_sandbox=True  # Set to False for production
+            use_sandbox=False  # Set to False for production
         )
 
         print("APNs client initialized successfully.")
@@ -161,8 +161,16 @@ async def send_apns_notification(device_token, message):
 # Run the async function
 def run_notification(device_token, message):
     try:
-        asyncio.run(send_apns_notification(device_token, message))
+        # Check if the current thread has an event loop
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            # Create a new event loop for the current thread
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            
+        # Run the async function in the event loop
+        loop.run_until_complete(send_apns_notification(device_token, message))
     except Exception as e:
         print(f"Error running notification: {e}")
-
 
