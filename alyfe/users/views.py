@@ -550,6 +550,18 @@ class SocialLoginView(APIView):
                         error="User is inactive",
                         status_code=status.HTTP_400_BAD_REQUEST,
                     )
+                    
+                    
+                    
+                if phone_no:
+                    if User.objects.filter(phone_no=phone_no).exists():
+                        return json_response(
+                            status_code=status.HTTP_400_BAD_REQUEST,
+                            success=False,
+                            result={}, 
+                            message="User already exists with this phone number",
+                            error="User already exists with this phone number",
+                        )
                 
 
                 if not user_data and email:
@@ -1260,6 +1272,15 @@ class UserDetailView(APIView):
                     result={},
                     message="Invalid phone number",
                     error="Invalid phone number",
+                )
+            
+            if User.objects.filter(phone_no=phone_no).exclude(id=user.id).exists():
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="This phone number is already used by another account",
+                    error="Phone number already in use",
                 )
             if user.phone_no == phone_no:
                 user_data = {
