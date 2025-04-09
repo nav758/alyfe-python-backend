@@ -11,10 +11,11 @@ class Command(BaseCommand):
         self.stdout.write("Running cron job...")
         
         current_date_time = timezone.now()
-        current_date = current_date_time.date()  # Current date (without time)
-        current_hour = current_date_time.hour  # Current hour
+        print(current_date_time)
+        # current_date = current_date_time.date()  # Current date (without time)
+        # current_hour = current_date_time.hour  # Current hour
     
-        message = Messages.objects.filter(scheduled_date_time__date=current_date, scheduled_date_time__hour = current_hour)
+        message = Messages.objects.filter(scheduled_date_time__lte=current_date_time, notification_sent= False)
 
         if message.exists():
             message_ids = message.values_list("id", flat=True)
@@ -41,6 +42,8 @@ class Command(BaseCommand):
                 for device in user_device:
                     device_token = device.device_token
                     run_notification(device_token, message=body)
+
+            message.update(notification_sent=True)
 
         else:
             self.stdout.write("No messages scheduled for this hour.")

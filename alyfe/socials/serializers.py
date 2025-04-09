@@ -26,6 +26,7 @@ class MessageSerializer(serializers.ModelSerializer):
         data.pop('updated_at', None)
         data.pop('deleted_at', None)
         data.pop('upon_passing', None)
+        data.pop('notification_sent', None)
         return data
 
 class MessageReceiversSerializer(serializers.ModelSerializer):
