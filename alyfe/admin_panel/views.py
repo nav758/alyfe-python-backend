@@ -368,7 +368,7 @@ class ResetPasswordByOldPasswordView(APIView):
     authentication_classes = [TokenAuthentication, APIKeyAuthentication]
     permission_classes = [IsAdmin]
 
-    def post(self, request):
+    def patch(self, request):
         try:
             user_id = request.cur_user.id
             old_password = request.data.get("old_password")
