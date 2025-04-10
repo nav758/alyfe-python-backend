@@ -125,7 +125,7 @@ class InviteMemberView(APIView):
                 invite_link = f"https://example.com/invite?token=abc123"  
                 send_invite_template(
                     receiver_mail=receiver_mail,
-                    name=receiver_mail,
+                    name=user.fullname,
                     invite_link=invite_link,
                 )
 

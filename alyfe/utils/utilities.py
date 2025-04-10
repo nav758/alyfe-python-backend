@@ -173,4 +173,3 @@ def run_notification(device_token, message):
         loop.run_until_complete(send_apns_notification(device_token, message))
     except Exception as e:
         print(f"Error running notification: {e}")
-

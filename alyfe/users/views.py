@@ -781,7 +781,7 @@ class MobileLoginView(APIView):
             # otp = "123456"
             print("OTP : ", otp)
             # Set expiry time to 2 minutes from now
-            expires_at = timezone.now() + timezone.timedelta(minutes=2)
+            expires_at = timezone.now() + timezone.timedelta(minutes=5)
 
             # Save the OTP in the database
             OTPRequests.objects.update_or_create(
@@ -796,7 +796,7 @@ class MobileLoginView(APIView):
             )
 
             phone_no = f"{country_code}{phone_no}"
-            send_sms(phone_no, f"Your OTP code is {otp}. It will expire in 2 minutes.")
+            send_sms(phone_no, f"Your OTP code is {otp}. It will expire in 5 minutes.")
 
             # Generate a JWT token
             refresh = RefreshToken.for_user(user)
@@ -1009,7 +1009,7 @@ class GenerateOTPView(APIView):
         
 
         # Set expiry time to 2 minutes from now
-        expires_at = timezone.now() + timezone.timedelta(minutes=2)
+        expires_at = timezone.now() + timezone.timedelta(minutes=5)
 
         # Save the OTP in the database
         OTPRequests.objects.update_or_create(
@@ -1032,7 +1032,7 @@ class GenerateOTPView(APIView):
             )
         elif delivery_method == "sms":
             phone_no = f"{country_code}{phone_no}"
-            send_sms(phone_no, f"Your verification code is {otp}. It will expire in 2 minutes.")
+            send_sms(phone_no, f"Your verification code is {otp}. It will expire in 5 minutes.")
 
         # Generate a JWT token
         refresh = RefreshToken.for_user(user)
@@ -1542,7 +1542,7 @@ class PasswordForgot(APIView):
 
             # Generate OTP and send it via email
             otp_code = random.randint(100000, 999999)
-            otp_expiry_time = now() + timedelta(minutes=10)
+            otp_expiry_time = now() + timedelta(minutes=5)
             delivery_method = "email"
             otp_type = "email_verification"
             otp_data = {
