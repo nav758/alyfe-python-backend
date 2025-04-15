@@ -199,11 +199,12 @@ class MemberView(APIView):
                 # If the current user is the receiver
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
-                    
                     if sender:
                         member["relation"] = f"You are {member['relation']} of {sender.fullname}"
                         member["profile_pic_url"] = sender.profile_pic_url
                         member["fullname"] = sender.fullname
+                        member["receiver_id"] = sender.id 
+                        member.pop("sender_id", None)
 
                 # If the current user is the sender
                 if sender_id == user.id:
@@ -212,6 +213,9 @@ class MemberView(APIView):
                         member["fullname"] = receiver.fullname
                         member["profile_pic_url"] = receiver.profile_pic_url
                         member["relation"] = member["relation"]
+                        member["receiver_id"] = receiver.id
+                        member.pop("receiver_mail", None)
+                        
                     
 
                 enriched_member_data.append(member)
