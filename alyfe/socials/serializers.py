@@ -12,7 +12,7 @@ class FamilyMemberSerializer(serializers.ModelSerializer):
         data.pop('deleted_at', None)
         # data.pop('receiver_mail', None)
         data.pop('created_at',None)
-        data.pop('sender_id', None)
+        # data.pop('sender_id', None)
 
         return data
 
