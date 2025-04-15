@@ -159,12 +159,21 @@ class MemberView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            print(user)
-            member_queryset = FamilyMember.objects.filter(
+
+            # Fetch members where the user is the sender
+            sent_members_queryset = FamilyMember.objects.filter(
                 sender_id=user.id, status=Status.ACCEPTED
             )
 
-            if not member_queryset.exists():
+            # Fetch members where the user is the receiver
+            received_members_queryset = FamilyMember.objects.filter(
+                receiver_mail=user.email, status=Status.ACCEPTED
+            )
+
+            # Combine both querysets
+            combined_queryset = sent_members_queryset | received_members_queryset
+
+            if not combined_queryset.exists():
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
@@ -172,49 +181,46 @@ class MemberView(APIView):
                     result=[]
                 )
 
-            member_serializer = FamilyMemberSerializer(
-                member_queryset, many=True)
+            # Serialize the combined queryset
+            member_serializer = FamilyMemberSerializer(combined_queryset, many=True)
             member_data = member_serializer.data
+            print(member_data)
 
-            emails = [member["receiver_mail"]
-                    for member in member_data if member["receiver_mail"]]
-            users = User.objects.filter(
-                email__in=emails, status='active', deleted_at=None)
+            # Fetch user details for the sender and receiver emails
+            sender_ids = [member["sender_id"] for member in member_data if member["sender_id"]]
+            senders = User.objects.filter(id__in=sender_ids, status='active', deleted_at=None)
+            sender_dict = {sender.id: sender for sender in senders}
 
-            user_dict = {user.email: user for user in users}
-
-            member_data = [
-                member for member in member_data
-                if user_dict.get(member.get("receiver_mail"))
-            ]
-
+            enriched_member_data = []
             for member in member_data:
-                email = member.get("receiver_mail")
-                if not email:
-                    return json_response(
-                        success=False,
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        message="receiver_mail not found",
-                        error="receiver_mail not found",
-                    )
+                sender_id = member.get("sender_id")
+                receiver_mail = member.get("receiver_mail")
 
-                receiver_user = User.objects.get(email=email)
+                # If the current user is the receiver
+                if receiver_mail == user.email:
+                    sender = sender_dict.get(sender_id)
+                    
+                    if sender:
+                        member["relation"] = f"You are {member['relation']} of {sender.fullname}"
+                        member["profile_pic_url"] = sender.profile_pic_url
+                        member["fullname"] = sender.fullname
 
-                user = user_dict.get(email)
-                if not user:
-                    member_data.remove(member)
-                    continue
+                # If the current user is the sender
+                if sender_id == user.id:
+                    receiver = User.objects.filter(email=receiver_mail).first()
+                    if receiver:
+                        member["fullname"] = receiver.fullname
+                        member["profile_pic_url"] = receiver.profile_pic_url
+                        member["relation"] = member["relation"]
+                    
 
-                member["receiver_id"] = receiver_user.id
-                member["profile_pic_url"] = receiver_user.profile_pic_url
-                member["fullname"] = receiver_user.fullname
-                member.pop("receiver_mail", None)
-                
-            return json_response(
+                enriched_member_data.append(member)
+
+            return json_response( 
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.MEMBERS_FETCHED,
-                result=member_data,
+                result=enriched_member_data,
             )
 
         except Exception as e:
@@ -1249,4 +1255,3 @@ class push(APIView):
         run_notification(device_token, message)
 
         return json_response(success=True, status_code=status.HTTP_200_OK, message="sent")
-    
