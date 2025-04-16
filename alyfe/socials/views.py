@@ -431,8 +431,8 @@ class MessageView(APIView):
 
                         try:
                             member = FamilyMember.objects.filter(
-                                Q(sender_id=user.id, receiver_mail=receiver.email) |
-                                Q(sender_id=receiver.id, receiver_mail=user.email)
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email) |
+                                Q(sender_id=receiver_user.id, receiver_mail=user.email)
                             )
                         except FamilyMember.DoesNotExist:
                             return json_response(
@@ -578,8 +578,8 @@ class MessageView(APIView):
 
                         try:
                             member = FamilyMember.objects.filter(
-                                Q(sender_id=user.id, receiver_mail=receiver.email) |
-                                Q(sender_id=receiver.id, receiver_mail=user.email)
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email) |
+                                Q(sender_id=receiver_user.id, receiver_mail=user.email)
                             )
                         except:
                             return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message=f"Receiver {receiver_user.fullname} is not a family member", error=f"Receiver {receiver_user.fullname} is not a family member")
@@ -721,8 +721,8 @@ class MessageViewById(APIView):
 
                     try:
                         member = FamilyMember.objects.filter(
-                                Q(sender_id=user.id, receiver_mail=receiver.email) |
-                                Q(sender_id=receiver.id, receiver_mail=user.email)
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email) |
+                                Q(sender_id=receiver_user.id, receiver_mail=user.email)
                             )
                     except FamilyMember.DoesNotExist:
                         return json_response(
