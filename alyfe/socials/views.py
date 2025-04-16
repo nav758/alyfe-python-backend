@@ -16,6 +16,7 @@ from subscription_app.models import Subscriptions
 # from pushjack import APNSMessage
 # from pushjack import APNSClient, APNSMessage
 from utils.template import send_invite_template  
+from django.db.models import Q
 
 # Create your views here.
 
@@ -69,9 +70,13 @@ class InviteMemberView(APIView):
 
             if receiver_mail == user.email:
                 return json_response(success=False, status_code=status.HTTP_400_BAD_REQUEST, message=SocialConst.CANT_INVITE_YOURSELF, error=SocialConst.CANT_INVITE_YOURSELF)
+            
+            receiver = User.objects.filter(email=receiver_mail).first()
+            
 
             if FamilyMember.objects.filter(
-                sender_id=user.id, receiver_mail=receiver_mail
+                Q(sender_id=user.id, receiver_mail=receiver_mail) |
+                Q(sender_id=receiver.id, receiver_mail=user.email)
             ).exists():
                 return json_response(
                     success=False,
@@ -164,15 +169,17 @@ class MemberView(APIView):
             sent_members_queryset = FamilyMember.objects.filter(
                 sender_id=user.id, status=Status.ACCEPTED
             )
+            print("sender",sent_members_queryset)
 
             # Fetch members where the user is the receiver
             received_members_queryset = FamilyMember.objects.filter(
                 receiver_mail=user.email, status=Status.ACCEPTED
             )
+            print("receiver",received_members_queryset)
 
             # Combine both querysets
             combined_queryset = sent_members_queryset | received_members_queryset
-
+            print(combined_queryset)
             if not combined_queryset.exists():
                 return json_response(
                     success=True,
@@ -204,7 +211,7 @@ class MemberView(APIView):
                         member["profile_pic_url"] = sender.profile_pic_url
                         member["fullname"] = sender.fullname
                         member["receiver_id"] = sender.id 
-                        member.pop("sender_id", None)
+                        # member.pop("sender_id", None)
 
                 # If the current user is the sender
                 if sender_id == user.id:
@@ -214,7 +221,7 @@ class MemberView(APIView):
                         member["profile_pic_url"] = receiver.profile_pic_url
                         member["relation"] = member["relation"]
                         member["receiver_id"] = receiver.id
-                        member.pop("receiver_mail", None)
+                        # member.pop("receiver_mail", None)
                         
                     
 
@@ -423,8 +430,9 @@ class MessageView(APIView):
                             )
 
                         try:
-                            member = FamilyMember.objects.get(
-                                sender_id=user.id, receiver_mail=receiver_user.email
+                            member = FamilyMember.objects.filter(
+                                Q(sender_id=user.id, receiver_mail=receiver.email) |
+                                Q(sender_id=receiver.id, receiver_mail=user.email)
                             )
                         except FamilyMember.DoesNotExist:
                             return json_response(
@@ -569,8 +577,10 @@ class MessageView(APIView):
                             return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message=SocialConst.RECEIVER_NOT_FOUND, error=SocialConst.RECEIVER_NOT_FOUND)
 
                         try:
-                            member = FamilyMember.objects.get(
-                                sender_id=user.id, receiver_mail=receiver_user.email)
+                            member = FamilyMember.objects.filter(
+                                Q(sender_id=user.id, receiver_mail=receiver.email) |
+                                Q(sender_id=receiver.id, receiver_mail=user.email)
+                            )
                         except:
                             return json_response(success=False, status_code=status.HTTP_404_NOT_FOUND, message=f"Receiver {receiver_user.fullname} is not a family member", error=f"Receiver {receiver_user.fullname} is not a family member")
 
@@ -710,9 +720,10 @@ class MessageViewById(APIView):
                         )
 
                     try:
-                        member = FamilyMember.objects.get(
-                            sender_id=user.id, receiver_mail=receiver_user.email
-                        )
+                        member = FamilyMember.objects.filter(
+                                Q(sender_id=user.id, receiver_mail=receiver.email) |
+                                Q(sender_id=receiver.id, receiver_mail=user.email)
+                            )
                     except FamilyMember.DoesNotExist:
                         return json_response(
                             success=False,
@@ -1099,7 +1110,7 @@ class MessageReceiverView(APIView):
             receiver_id = request.data.get("receiver_id")
 
             required_fields = {"message_id": message_id,
-                               "receiver_id": receiver_id}
+                                "receiver_id": receiver_id}
 
             if validation_response := CheckValidations.check_missing_fields(
                 required_fields=required_fields
