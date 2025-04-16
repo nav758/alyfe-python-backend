@@ -261,8 +261,8 @@ class MemberByIdView(APIView):
                     error=SocialConst.FAMILY_MEMBERS_NOT_FOUND,
                 )
 
-            if member.sender_id.id != user.id:
-                return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_DELETE_MEMBER, error=SocialConst.CANNOT_DELETE_MEMBER)
+            # if member.sender_id.id != user.id:
+            #     return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_DELETE_MEMBER, error=SocialConst.CANNOT_DELETE_MEMBER)
 
             receiver_email = member.receiver_mail
 
@@ -433,7 +433,7 @@ class MessageView(APIView):
                             member = FamilyMember.objects.filter(
                                 Q(sender_id=user.id, receiver_mail=receiver_user.email) |
                                 Q(sender_id=receiver_user.id, receiver_mail=user.email)
-                            )
+                            ).first()
                         except FamilyMember.DoesNotExist:
                             return json_response(
                                 success=False,
@@ -723,7 +723,7 @@ class MessageViewById(APIView):
                         member = FamilyMember.objects.filter(
                                 Q(sender_id=user.id, receiver_mail=receiver_user.email) |
                                 Q(sender_id=receiver_user.id, receiver_mail=user.email)
-                            )
+                            ).first()
                     except FamilyMember.DoesNotExist:
                         return json_response(
                             success=False,
