@@ -247,13 +247,12 @@ class MemberByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
     def delete(self, request, id):
-
         try:
             user = request.cur_user
 
             try:
                 member = FamilyMember.objects.get(pk=id)
-            except:
+            except FamilyMember.DoesNotExist:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -261,23 +260,38 @@ class MemberByIdView(APIView):
                     error=SocialConst.FAMILY_MEMBERS_NOT_FOUND,
                 )
 
-            # if member.sender_id.id != user.id:
-            #     return json_response(success=False, status_code=status.HTTP_401_UNAUTHORIZED, message=SocialConst.CANNOT_DELETE_MEMBER, error=SocialConst.CANNOT_DELETE_MEMBER)
+            # Determine the receiver's ID based on the member's sender/receiver relationship
+            if member.sender_id.id == user.id:
+                receiver_email = member.receiver_mail
+                try:
+                    receiver = User.objects.get(email=receiver_email)
+                    receiver_id = receiver.id
+                except User.DoesNotExist:
+                    receiver_id = None
+            else:
+                receiver_id = member.sender_id.id
 
-            receiver_email = member.receiver_mail
-
+            # Delete the family member record
             member.delete()
 
-            receiver_user = User.objects.get(email=receiver_email)
-
-            message_receiver = MessageReceivers.objects.filter(
-                message_id__sender_id=user.id,
-                receiver_id=receiver_user.id
-            )
-            print(message_receiver)
-            if message_receiver.exists():
-                message_receiver.delete()
-                pass
+            # Delete associated message receivers if applicable
+            if receiver_id:
+                message_receivers = MessageReceivers.objects.filter(
+                    message_id__sender_id=user.id,
+                    receiver_id=receiver_id
+                )
+                
+            
+                if message_receivers.exists():
+                    message_receivers.delete()
+                
+                massage_receiver = MessageReceivers.objects.filter(
+                    message_id__sender_id=receiver_id,
+                    receiver_id=user.id
+                )
+                
+                if massage_receiver.exists():
+                    massage_receiver.delete()
 
             return json_response(
                 success=True,
