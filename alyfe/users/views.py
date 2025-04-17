@@ -833,6 +833,8 @@ class OTPVerificationForMobileLoginView(APIView):
         device_type = data.get("device_type")
         device_token = data.get("device_token")
         os = data.get("os")
+        bypass_otp = data.get("bypass_otp", True) # Add a flag to bypass OTP
+
         # Extract the token from the Authorization header
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")
         if not auth_header or not auth_header.startswith("Bearer "):
@@ -868,6 +870,60 @@ class OTPVerificationForMobileLoginView(APIView):
                     result={},
                     message="User not found",
                     error="User not found",
+                )
+
+            # Bypass OTP verification if the flag is set
+            if bypass_otp:
+                print("Bypassing OTP verification")
+                user.is_phone_verified = True
+                user.save()
+
+                UserDevice.objects.update_or_create(
+                    user_id=user,
+                    device_id=device_id,
+                    defaults={
+                        "device_type": device_type,
+                        "device_token": device_token,
+                        "os": os,
+                    },
+                )
+
+                tokens = get_tokens(user)
+
+                # Fetch subscription and message creation status
+                subscription = Subscriptions.objects.exclude(status="pending").filter(user_id=user.id).first()
+                subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
+                messages_count = Messages.objects.filter(sender_id=user.id).count()
+                subscription_required_for_message_creation = False
+
+                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    subscription_required_for_message_creation = True
+
+                response_data = {
+                    "id": user.id,
+                    "fullname": user.fullname,
+                    "phone_no": user.phone_no,
+                    "country_code": user.country_code,
+                    "profile_pic_url": user.profile_pic_url,
+                    "email": user.email,
+                    "is_email_verified": user.is_email_verified,
+                    "is_phone_verified": user.is_phone_verified,
+                    "status": user.status,
+                    "user_type": user.role,
+                    "subscription": subscription_data,
+                    "subscription_required_for_message_creation": subscription_required_for_message_creation,
+                    "createdAt": user.created_at,
+                    "updatedAt": user.updated_at,
+                    "deletedAt": user.deleted_at,
+                    "access_token": tokens.get("access_token"),
+                    "refresh_token": tokens.get("refresh_token"),
+                }
+
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result=response_data,
+                    message="OTP bypassed successfully",
                 )
 
             # Verify the OTP
@@ -921,7 +977,7 @@ class OTPVerificationForMobileLoginView(APIView):
             )
 
             tokens = get_tokens(user)
-            
+
             # Fetch subscription and message creation status
             subscription = Subscriptions.objects.exclude(status="pending").filter(user_id=user.id).first()
             subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
@@ -1055,6 +1111,7 @@ class GenerateOTPView(APIView):
 
 class VerifyOTPView(APIView):
     authentication_classes = [APIKeyAuthentication]
+
     def post(self, request):
         data = request.data
         otp = data.get("otp")
@@ -1063,6 +1120,8 @@ class VerifyOTPView(APIView):
         device_type = data.get("device_type")
         device_token = data.get("device_token")
         os = data.get("os")
+        bypass_otp = data.get("bypass_otp", True)  # Add a flag to bypass OTP
+        
         # Extract the token from the Authorization header
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")
         if not auth_header or not auth_header.startswith("Bearer "):
@@ -1098,15 +1157,54 @@ class VerifyOTPView(APIView):
                 error="Email or phone number is required",
             )
 
-        if not otp:
-            return json_response(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                success=False,
-                result={},
-                message="OTP is required",
-                error="OTP is required",
+        # Bypass OTP verification if the flag is set
+        if bypass_otp:
+            print("Bypassing OTP verification")
+            if email:
+                user = User.objects.filter(email=email).first()
+            else:
+                user = User.objects.filter(phone_no=phone_no).first()
+
+            if not user:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    result={},
+                    message="User not found",
+                    error="User not found",
+                )
+
+            # Mark the user as verified
+            if otp_type == "email_verification":
+                user.is_email_verified = True
+            elif otp_type == "phone_verification":
+                user.is_phone_verified = True
+
+            user.save()
+
+            UserDevice.objects.update_or_create(
+                user_id=user,
+                device_id=device_id,
+                defaults={
+                    "device_type": device_type,
+                    "device_token": device_token,
+                    "os": os,
+                },
             )
 
+            refresh = RefreshToken.for_user(user)
+            access_token = refresh.access_token
+            access_token["email"] = user.email
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={
+                    "token": str(access_token),
+                },
+                message="OTP bypassed successfully",
+            )
+
+        # Proceed with normal OTP verification
         if email:
             user = User.objects.filter(email=email).first()
         else:
