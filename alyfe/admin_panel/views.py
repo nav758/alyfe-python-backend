@@ -557,23 +557,37 @@ class MessagesharedView(APIView):
                         "receiver_name": "No receiver found",
                         "receiver_relation": "No relation found",
                     },
-                    message="reciver not found",
+                    message="Receiver not found",
                 )
 
             print(shared)
+            response_data = []
             for s in shared:
                 receiver_id_mail = s.receiver_id.email
-                # print(receiver_id_mail)
                 print(receiver_id_mail, "shivam54367@gmail.com")
+                
+                sender = User.objects.get(id=sender_id)
+                receiver_user = User.objects.get(email=receiver_id_mail)
+                
                 relation = FamilyMember.objects.filter(
-                    receiver_mail=receiver_id_mail, sender_id=sender_id
-                )
+                    sender_id=sender_id,
+                    receiver_mail=receiver_id_mail,
+                ).first()
+                if relation:
+                    relation = relation.relation
+                else:
+                    relation = FamilyMember.objects.filter(
+                        sender_id=receiver_user.id,
+                        receiver_mail=sender.email,
+                    ).first()
+                    relation = f"{receiver_user.fullname} is {relation.relation} of {sender.fullname}" if relation else None
+                print(sender_id, receiver_id_mail)
                 print(relation)
 
-                response_data = [
+                response_data.append(
                     {
                         "receiver_name": s.receiver_id.fullname,
-                        "receiver_relation": relation[0].relation,
+                        "receiver_relation": relation,
                         "receiver_email": s.receiver_id.email,
                         "receiver_phone_no": s.receiver_id.phone_no,
                         "receiver_role": s.receiver_id.role,
@@ -581,8 +595,8 @@ class MessagesharedView(APIView):
                         "receiver_created_at": s.receiver_id.created_at,
                         "receiver_updated_at": s.receiver_id.updated_at,
                     }
-                    for s in shared
-                ]
+                    )
+
             return json_response(
                 status_code=status.HTTP_200_OK,
                 result=response_data,
