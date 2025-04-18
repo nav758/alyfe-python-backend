@@ -580,7 +580,7 @@ class MessagesharedView(APIView):
                         sender_id=receiver_user.id,
                         receiver_mail=sender.email,
                     ).first()
-                    relation = f"{receiver_user.fullname} is {relation.relation} of {sender.fullname}" if relation else None
+                    relation = f"{sender.fullname} is {relation.relation} of {receiver_user.fullname}" if relation else None
                 print(sender_id, receiver_id_mail)
                 print(relation)
 
