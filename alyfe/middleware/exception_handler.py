@@ -14,7 +14,7 @@ def custom_exception_handler(exc, context):
         return json_response(status_code=status.HTTP_403_FORBIDDEN, success=False,  result={}, message="Permission not granted", error=str(exc))
     
     if isinstance(exc,AuthenticationFailed):
-        return json_response(status_code=status.HTTP_401_UNAUTHORIZED, success=False,  result={}, message=str(exc), error=str(exc))
+        return json_response(status_code=status.HTTP_403_FORBIDDEN, success=False,  result={}, message=str(exc), error=str(exc))
     
     # Return the standard response
     return response
