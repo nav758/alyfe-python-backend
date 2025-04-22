@@ -73,17 +73,29 @@ class InviteMemberView(APIView):
             
             receiver = User.objects.filter(email=receiver_mail).first()
             
-
-            if FamilyMember.objects.filter(
-                Q(sender_id=user.id, receiver_mail=receiver_mail) |
-                Q(sender_id=receiver.id, receiver_mail=user.email)
-            ).exists():
-                return json_response(
-                    success=False,
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    message=SocialConst.INVITATION_ALREADY_SENT,
-                    error=SocialConst.INVITATION_ALREADY_SENT,
-                )
+            if receiver:
+                # Check if an invitation already exists
+                if FamilyMember.objects.filter(
+                    Q(sender_id=user.id, receiver_mail=receiver_mail) |
+                    Q(sender_id=receiver.id, receiver_mail=user.email)
+                ).exists():
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message=SocialConst.INVITATION_ALREADY_SENT,
+                        error=SocialConst.INVITATION_ALREADY_SENT,
+                    )
+            else:
+                # Check if an invitation already exists without a registered user
+                if FamilyMember.objects.filter(
+                    sender_id=user.id, receiver_mail=receiver_mail
+                ).exists():
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message=SocialConst.INVITATION_ALREADY_SENT,
+                        error=SocialConst.INVITATION_ALREADY_SENT,
+                    )
 
             member_status = Status.PENDING
             try:
