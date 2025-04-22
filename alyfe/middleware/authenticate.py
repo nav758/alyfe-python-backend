@@ -1,10 +1,15 @@
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import APIException
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
 from rest_framework.permissions import BasePermission
 from users.models import ROLE_CHOICES
-# from restaurant_dashboard.models import Restaurant
+from django.conf import settings
+from jwt.exceptions import ExpiredSignatureError
+import jwt
+
 from dotenv import load_dotenv
 import os
 
@@ -26,28 +31,50 @@ class APIKeyAuthentication(BaseAuthentication):
         return None
 
 
+
+
+class InvalidTokenException(APIException):
+    status_code = 400
+    default_detail = "Token is invalid"
+    default_code = "invalid_token"
+
+
+class TokenExpiredException(APIException):
+    status_code = 401
+    default_detail = 'Token has expired.'
+    default_code = 'token_expired'
+
+
+
 class TokenAuthentication(BaseAuthentication):
-    authentication_classes = [JWTAuthentication]
-
     def authenticate(self, request):
-        token = request.META.get('HTTP_AUTHORIZATION')
-        if not token:
-            raise AuthenticationFailed('Token not found')
+        auth_header = request.META.get('HTTP_AUTHORIZATION')
+        if not auth_header:
+            raise AuthenticationFailed('Token not found.')
+
         try:
-            jwt_object = JWTAuthentication()
-            validated_token = jwt_object.get_validated_token(
-                token.split(" ")[1])
-            current_user = jwt_object.get_user(validated_token)
-            
-        except AuthenticationFailed as e:
-            raise AuthenticationFailed('Invalid Token')
+            prefix, token = auth_header.split(' ')
+            if prefix.lower() != 'bearer':
+                raise AuthenticationFailed('Invalid token header.')
 
-        if not current_user:
-            raise AuthenticationFailed('Invalid user')
+            # Optional: decode manually to detect expiration early
+            jwt.decode(token, settings.SECRET_KEY, algorithms=['HS256'])
 
-        request.cur_user = current_user
-        return None
+            jwt_auth = JWTAuthentication()
+            validated_token = jwt_auth.get_validated_token(token)
+            user = jwt_auth.get_user(validated_token)
 
+        except ExpiredSignatureError:
+            raise TokenExpiredException()
+
+        except (TokenError, InvalidToken, jwt.exceptions.DecodeError):
+            raise InvalidTokenException()
+
+        if not user:
+            raise AuthenticationFailed("Invalid user.")
+
+        request.cur_user = user
+        return (user, validated_token)
 
 class IsAdmin(BasePermission):
 
