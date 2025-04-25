@@ -833,8 +833,7 @@ class OTPVerificationForMobileLoginView(APIView):
         device_type = data.get("device_type")
         device_token = data.get("device_token")
         os = data.get("os")
-        bypass_otp = data.get("bypass_otp", True) # Add a flag to bypass OTP
-
+        bypass_otp = False
         # Extract the token from the Authorization header
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")
         if not auth_header or not auth_header.startswith("Bearer "):
@@ -1120,7 +1119,7 @@ class VerifyOTPView(APIView):
         device_type = data.get("device_type")
         device_token = data.get("device_token")
         os = data.get("os")
-        bypass_otp = data.get("bypass_otp", True)  # Add a flag to bypass OTP
+        bypass_otp = False
         
         # Extract the token from the Authorization header
         auth_header = request.META.get("HTTP_AUTHORIZATION", "")

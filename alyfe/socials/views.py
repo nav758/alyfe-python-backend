@@ -139,7 +139,7 @@ class InviteMemberView(APIView):
             member_serializer = FamilyMemberSerializer(data=member_data)
             if member_serializer.is_valid():
                 member_serializer.save()
-                invite_link = f"https://alyfes3.s3.ap-southeast-2.amazonaws.com/invite.png"  
+                invite_link = f"https://apps.apple.com/in/app/alyfe/id6743434009"  
                 send_invite_template(
                     receiver_mail=receiver_mail,
                     name=user.fullname,
