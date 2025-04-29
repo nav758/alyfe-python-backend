@@ -219,7 +219,7 @@ class MemberView(APIView):
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
                     if sender:
-                        member["relation"] = f"You are {member['relation']} of {sender.fullname}"
+                        member["relation"] = f"You are {sender.fullname}'s {member['relation']}"
                         member["profile_pic_url"] = sender.profile_pic_url
                         member["fullname"] = sender.fullname
                         member["receiver_id"] = sender.id 

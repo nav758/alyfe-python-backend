@@ -12,13 +12,14 @@ class Relation(models.TextChoices):
     BROTHER = 'brother', 'Brother'
     SISTER = 'sister', 'Sister'
     HUSBAND = 'husband', 'Husband'
-    WIFE = 'wife', 'Wife',
+    WIFE = 'wife', 'Wife'
     UNCLE = 'uncle', 'Uncle'
     AUNT = 'aunt', 'Aunt'
     GRANDFATHER = 'grand father', 'Grandfather'
     GRANDMOTHER = 'grand mother', 'Grandmother'
     SISTER_IN_LAW = 'sister-in-law', 'Sister-in-law'
     BROTHER_IN_LAW = 'brother-in-law', 'Brother-in-law'
+    FRIEND = 'friend', 'Friend'
     OTHER = 'other', 'Other'
 
 class Status(models.TextChoices):
