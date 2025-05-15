@@ -28,9 +28,9 @@ class Status(models.TextChoices):
     REJECTED = 'rejected', 'Rejected'
 
 class FamilyMember(common_model):
-    sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id')
-    receiver_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='receiver_id')
-    receiver_mail= models.EmailField()
+    sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id',related_name='sent_family_requests')
+    receiver_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='receiver_id',related_name='received_family_requests', null=True, blank=True)
+    receiver_mail= models.EmailField(null=True, blank=True)
     sender_relation = models.CharField(choices=Relation.choices, null=True, blank=True)
     receiver_relation = models.CharField(choices=Relation.choices, null=True, blank=True)
     status = models.CharField(choices=Status.choices, default=Status.PENDING)
@@ -91,9 +91,9 @@ class NotificationType(models.TextChoices):
 
 
 class Notifications(common_model):
-    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user_id', null=True, blank=True)
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user_id', null=True, blank=True, related_name='received_notifications')
     user_email = models.EmailField(null=True, blank=True)
-    sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id', null=True, blank=True)
+    sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id', null=True, blank=True, related_name='sent_notifications')
     notification_type = models.CharField(choices=NotificationType.choices)
     body = models.CharField(max_length=255)
     is_read = models.BooleanField(default=False)

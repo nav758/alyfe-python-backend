@@ -37,7 +37,7 @@ class InviteMemberView(APIView):
                 receiver_mail = str(receiver_mail).strip().lower()
             required_fields = {
                 "receiver_mail": receiver_mail,
-                "relation": sender_relation,
+                "sender_relation": sender_relation,
             }
 
             if validation_response := CheckValidations.check_missing_fields(
@@ -194,7 +194,7 @@ class InviteMemberView(APIView):
             )
 
 
-class FamilyInviteActionView(APIView):
+class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
     def post(self, request,):
@@ -202,6 +202,7 @@ class FamilyInviteActionView(APIView):
             user = request.cur_user
             action = request.data.get('action')  # 'accept' or 'reject'
             member_id = request.data.get('member_id')
+            receiver_relation = request.data.get('receiver_relation')
             if action not in ['accept', 'reject']:
                 return json_response(
                     success=False,
@@ -213,7 +214,7 @@ class FamilyInviteActionView(APIView):
             try:
                 invite = FamilyMember.objects.get(
                     id=member_id,
-                    receiver_email=user.email,
+                    receiver_mail=user.email,
                 )
                 if invite.status != 'pending':
                     return json_response(
@@ -231,7 +232,8 @@ class FamilyInviteActionView(APIView):
                 )
 
             invite.status = 'accepted' if action == 'accept' else 'rejected'
-            invite.receiver_id = user.id
+            invite.receiver_id = user
+            invite.receiver_relation = receiver_relation
             invite.save()
 
             if action == 'accept':
@@ -401,7 +403,7 @@ class FamilyMemberDetailView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            member_id = request.data.get("member_id")
+            member_id = request.query_params.get('member_id')
             
             if not member_id:
                 return json_response(
