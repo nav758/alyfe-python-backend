@@ -13,5 +13,10 @@ urlpatterns = [
     path('remove-receiver/<str:id>/', MessageReceiverByIdView.as_view()),
     path('notifications/', NotificationView.as_view()),
     path('push/', push.as_view()),
-
+    
+    
+    path('invite-member/action/', FamilyInviteActionView.as_view(), name='family-invite-action'),
+    path('family-member/detail/', FamilyMemberDetailView.as_view(), name='family-member-detail'),
+    path('family-member/relation/update/', UpdateRelationView.as_view(), name='update-family-relation'),
+    path('family-member/requests/', FetchFamilyMemberRequestView.as_view(), name='family-requests'),
 ]

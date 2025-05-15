@@ -2060,3 +2060,43 @@ class DevicetokenUpdate(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+
+
+
+
+class AddGurdians(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def post(self, request):
+        try:
+            data = request.data
+            guardian_id = data.get("guardian_id")
+            user = request.cur_user
+            
+            guardian = User.objects.filter(user_id = user.id)
+            
+            if len(guardian) > 2:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="You can add only 2 guardians",
+                )
+            else:
+                user.guardian_id = guardian_id
+                user.save()
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                success=True,
+                result={},
+                message="Guardian added successfully",
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )

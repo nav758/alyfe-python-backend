@@ -29,9 +29,10 @@ class Status(models.TextChoices):
 
 class FamilyMember(common_model):
     sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id')
+    receiver_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='receiver_id')
     receiver_mail= models.EmailField()
-    relation = models.CharField(choices=Relation.choices)
-    custom_relation = models.CharField(max_length=100, null=True, blank=True)
+    sender_relation = models.CharField(choices=Relation.choices, null=True, blank=True)
+    receiver_relation = models.CharField(choices=Relation.choices, null=True, blank=True)
     status = models.CharField(choices=Status.choices, default=Status.PENDING)
 
     class Meta:
@@ -67,6 +68,7 @@ class Messages(common_model):
     notification_sent = models.BooleanField(default=False)
     on_date = models.BooleanField(default=True)
     upon_passing = models.BooleanField(default=False)
+    
 
     class Meta:
         db_table = 'messages'
@@ -89,7 +91,9 @@ class NotificationType(models.TextChoices):
 
 
 class Notifications(common_model):
-    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user-id')
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column = 'user_id', null=True, blank=True)
+    user_email = models.EmailField(null=True, blank=True)
+    sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id', null=True, blank=True)
     notification_type = models.CharField(choices=NotificationType.choices)
     body = models.CharField(max_length=255)
     is_read = models.BooleanField(default=False)
