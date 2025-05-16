@@ -444,31 +444,43 @@ class FamilyMemberDetailView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            member_id = request.query_params.get("member_id")
+            sender_id = request.query_params.get("sender_id")
 
-            if not member_id:
+            
+            if not sender_id:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    message="Member ID is required",
-                    error="Member ID is required",
+                    message="Sender ID is required",
+                    error="Sender ID is required",
                 )
-
-            # Get family member relationship
-            family_member = FamilyMember.objects.get(
-                Q(id=member_id),
-                Q(sender_id=user.id) | Q(receiver_mail=user.email),
-                status="accepted",
+                
+            try:
+                inviter = User.objects.get(id=sender_id)
+            except User.DoesNotExist:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="Sender not found",
+                    error="Sender not found",
             )
-            if family_member.receiver_mail != user.email:
-                receiver = User.objects.get(email=family_member.receiver_mail)
+            print("sender_id", sender_id)
+            print("user_id", user.id)
+            #  curr User is receiver
+            family_member = FamilyMember.objects.filter(
+                Q(sender_id=sender_id, receiver_mail=user.email) | Q(sender_id=user.id, receiver_mail=inviter.email), 
+                status="accepted"
+            ).first()
+            
+            print(family_member)
+ 
 
             # Get shared messages through MessageReceivers
             sent_messages = Messages.objects.filter(
                 Q(
                     sender_id=user.id,
                     id__in=MessageReceivers.objects.filter(
-                        receiver_id=receiver.id
+                        receiver_id=sender_id
                     ).values_list('message_id', flat=True)
                 )
             ).order_by("-created_at")
@@ -476,7 +488,7 @@ class FamilyMemberDetailView(APIView):
             # received messsages
             received_messages = Messages.objects.filter(
                 Q(
-                    sender_id=receiver.id,
+                    sender_id=sender_id,
                     id__in=MessageReceivers.objects.filter(
                         receiver_id=user.id
                     ).values_list('message_id', flat=True)
@@ -484,37 +496,13 @@ class FamilyMemberDetailView(APIView):
                 scheduled_date_time__lte=timezone.now()
             ).order_by("-created_at")
             
-            
-            
-            
-            # if i am the receiver
-            if user.email == family_member.receiver_mail:
-                relation = family_member.receiver_relation
-                try:
-                    inviter = User.objects.get(id=family_member.sender_id.id)
-                    inviter_fullname = inviter.fullname
-                    inviter_profile_image = inviter.profile_pic_url
-                    inviter_id = inviter.id
-                except User.DoesNotExist:
-                    inviter = None
-                
-                
-            # if i am the sender
-            if user.id == family_member.sender_id.id:
-                relation = family_member.sender_relation
-                try:
-                    inviter = User.objects.get(email=family_member.receiver_mail)
-                    inviter_fullname = inviter.fullname
-                    inviter_profile_image = inviter.profile_pic_url
-                    inviter_id = inviter.id
-                except User.DoesNotExist:
-                    inviter = None
+        
 
             response_data = {
-                "relation": relation,
-                "inviter_fullname": inviter_fullname,
-                "inviter_profile_image": inviter_profile_image,
-                "inviter_id": inviter_id,
+                "relation": family_member.sender_relation if user.id == family_member.sender_id.id else family_member.receiver_relation,
+                "inviter_fullname": inviter.fullname,
+                "inviter_profile_image": inviter.profile_pic_url,
+                "inviter_id": inviter.id,
                 "sent_messages": MessageSerializer(sent_messages, many=True).data if  sent_messages else [],
                 "received_messages": MessageSerializer(received_messages, many=True).data if received_messages else [],
             }
@@ -551,14 +539,39 @@ class UpdateRelationView(APIView):
             data = request.data
             member_id = data.get("member_id")
             relation = data.get("relation")
-            family_member = FamilyMember.objects.get(id=member_id)
-
+            
+            if not relation:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="Relation is required",
+                    error="Relation is required",
+                )
+            if not member_id:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="Member ID is required",
+                    error="Member ID is required",
+                )
+            try:
+                family_member = FamilyMember.objects.get(id=member_id)
+            except FamilyMember.DoesNotExist:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    message="Family member not found",
+                    error="No such family connection exists",
+            )
+        
             # If the current user is the receiver
-            if family_member.receiver_id == user.id:
+            if family_member.receiver_id.id == user.id:
                 family_member.receiver_relation = relation
+                # print("family_member.receiver_relation", family_member.receiver_relation)
             # If the current user is the sender
-            elif family_member.sender_id == user.id:
+            if family_member.sender_id.id == user.id:
                 family_member.sender_relation = relation
+                # print("family_member.sender_relation", family_member.sender_relation)
 
             family_member.save()
 
