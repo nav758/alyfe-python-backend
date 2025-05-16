@@ -47,3 +47,9 @@ class OTPSerializer(serializers.ModelSerializer):
     class Meta:
         model = OTPRequests
         fields = "__all__"        
+
+class GuardiansSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Guardians
+        fields = "__all__"        
+
