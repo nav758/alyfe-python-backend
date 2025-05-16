@@ -460,8 +460,8 @@ class FamilyMemberDetailView(APIView):
                 Q(sender_id=user.id) | Q(receiver_mail=user.email),
                 status="accepted",
             )
-            
-            receiver = User.objects.get(email=family_member.receiver_mail)
+            if family_member.receiver_mail != user.email:
+                receiver = User.objects.get(email=family_member.receiver_mail)
 
             # Get shared messages through MessageReceivers
             sent_messages = Messages.objects.filter(
@@ -632,30 +632,33 @@ class MemberView(APIView):
             for member in member_data:
                 sender_id = member.get("sender_id")
                 receiver_mail = member.get("receiver_mail")
+                member_obj = {}
 
                 # If the current user is the receiver
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
                     if sender:
-                        member["id"] = member["id"]
-                        member["relation"] = member["recevier_relation"]
-                        member["profile_pic_url"] = sender.profile_pic_url
-                        member["fullname"] = sender.fullname
-                        member["receiver_id"] = sender.id
+                        member_obj["member_id"] = member["id"]
+                        member_obj["relation"] = member["receiver_relation"]
+                        member_obj["profile_pic_url"] = sender.profile_pic_url
+                        member_obj["fullname"] = sender.fullname
+                        member_obj["user_id"] = sender.id
+                        member_obj["status"] = member["status"]
                         # member.pop("sender_id", None)
 
                 # If the current user is the sender
                 if sender_id == user.id:
                     receiver = User.objects.filter(email=receiver_mail).first()
                     if receiver:
-                        member["id"] = member["id"]
-                        member["fullname"] = receiver.fullname
-                        member["profile_pic_url"] = receiver.profile_pic_url
-                        member["relation"] = member["sender_relation"]
-                        member["receiver_id"] = receiver.id
+                        member_obj["member_id"] = member["id"]
+                        member_obj["fullname"] = receiver.fullname
+                        member_obj["profile_pic_url"] = receiver.profile_pic_url
+                        member_obj["relation"] = member["sender_relation"]
+                        member_obj["user_id"] = receiver.id
+                        member_obj["status"] = member["status"]
                         # member.pop("receiver_mail", None)
 
-                enriched_member_data.append(member)
+                enriched_member_data.append(member_obj)
 
             return json_response(
                 success=True,
