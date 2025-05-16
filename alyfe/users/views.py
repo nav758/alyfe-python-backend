@@ -2060,3 +2060,4 @@ class DevicetokenUpdate(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+

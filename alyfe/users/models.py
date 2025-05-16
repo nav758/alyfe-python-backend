@@ -50,6 +50,7 @@ class User(AbstractBaseUser, common_model):
         max_length=20, choices=SOCIAL_SIGNUP_CHOICES, blank=True, null=True
     )
     social_signup_id = models.CharField(max_length=255, blank=True, null=True)
+    is_alive = models.BooleanField(default=True)
     objects = CustomUserManager()
 
     USERNAME_FIELD = "email"
@@ -115,3 +116,14 @@ class OTPRequests(common_model):
     class Meta:
         db_table = "otp_requests"
         ordering = ["created_at"]
+
+
+class Gurdians(common_model):
+    user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column="user_id", related_name="guardians_of_me")
+    guardian_id = models.ForeignKey(
+        User, on_delete=models.CASCADE, db_column="guardian_id", related_name="my_guardians"
+    )
+
+    class Meta:
+        db_table = "guardians"
+        ordering = ["-created_at"]
