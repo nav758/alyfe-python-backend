@@ -19,4 +19,5 @@ urlpatterns = [
     path('family-member/detail/', FamilyMemberDetailView.as_view(), name='family-member-detail'),
     path('family-member/relation/update/', UpdateRelationView.as_view(), name='update-family-relation'),
     # path('family-member/requests/', FetchFamilyMemberRequestView.as_view(), name='family-requests'),
+    path('fetch-inviters/', fetchInvitersView.as_view(), name='fetch-inviters'),
 ]

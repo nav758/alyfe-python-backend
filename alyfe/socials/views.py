@@ -22,9 +22,6 @@ from django.db.models import Q
 # Create your views here.
 
 
-
-
-
 class InviteMemberView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
@@ -89,8 +86,8 @@ class InviteMemberView(APIView):
                             return json_response(
                                 success=False,
                                 status_code=status.HTTP_400_BAD_REQUEST,
-                                message='You are already invited by this user',
-                                error='You are already invited by this user',
+                                message="You are already invited by this user",
+                                error="You are already invited by this user",
                             )
             else:
                 # Check if an invitation already exists without a registered user
@@ -108,26 +105,29 @@ class InviteMemberView(APIView):
             try:
                 member = User.objects.get(email=receiver_mail)
                 notification_data = {
-                "user_id": member.id,
-                "sender_id": user.id,
-                "user_email": member.email,
-                "notification_type": NotificationType.REQUEST,
-            }
+                    "user_id": member.id,
+                    "sender_id": user.id,
+                    "user_email": member.email,
+                    "notification_type": NotificationType.REQUEST,
+                }
             except User.DoesNotExist:
                 notification_data = {
-                # "user_id": member.id,
-                "user_email": member.email,
-                "sender_id": user.id,
-                "notification_type": NotificationType.REQUEST,
-            }
-            
-            
+                    # "user_id": member.id,
+                    "user_email": member.email,
+                    "sender_id": user.id,
+                    "notification_type": NotificationType.REQUEST,
+                }
+
             if receiver:
-                notification_data |= {"body":"Someone just sent you a friend request, Please check your Notification inbox."}
+                notification_data |= {
+                    "body": "Someone just sent you a friend request, Please check your Notification inbox."
+                }
                 # body = "Someone just sent you a friend request, Please check your Notification inbox."
             else:
                 # body = "You just received a friend request, Please check your email ."
-                notification_data |= {"body":"You just received a friend request, Please check your email ."}
+                notification_data |= {
+                    "body": "You just received a friend request, Please check your email ."
+                }
             # notification_data = {
             #     "user_id": member.id,
             #     "user_email": member.email,
@@ -137,6 +137,13 @@ class InviteMemberView(APIView):
             notification_serializer = NotificationSerializer(data=notification_data)
             if notification_serializer.is_valid():
                 notification_serializer.save()
+            else:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message=notification_serializer.errors,
+                    error=ErrorConst.MISSING_PARAMETER,
+                )
 
             try:
                 user_device = UserDevice.objects.filter(user_id=member.id)
@@ -149,8 +156,6 @@ class InviteMemberView(APIView):
 
             except:
                 pass
-
-            
 
             member_data = {
                 "sender_id": user.id,
@@ -197,18 +202,29 @@ class InviteMemberView(APIView):
 class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
-    def post(self, request,):
+    def post(
+        self,
+        request,
+    ):
         try:
             user = request.cur_user
-            action = request.data.get('action')  # 'accept' or 'reject'
-            member_id = request.data.get('member_id')
-            receiver_relation = request.data.get('receiver_relation')
-            if action not in ['accept', 'reject']:
+            action = request.data.get("action")  # 'accept' or 'reject'
+            member_id = request.data.get("member_id")
+            notification_id = request.data.get("notification_id")
+            receiver_relation = request.data.get("receiver_relation")
+            if action not in ["accept", "reject"]:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_400_BAD_REQUEST,
                     message="Invalid action",
-                    error="Action must be either 'accept' or 'reject'"
+                    error="Action must be either 'accept' or 'reject'",
+                )
+            if not notification_id:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="notification_id is required",
+                    error="notification_id is required",
                 )
 
             try:
@@ -216,37 +232,51 @@ class MemberInviteActionView(APIView):
                     id=member_id,
                     receiver_mail=user.email,
                 )
-                if invite.status != 'pending':
+                if invite.status != "pending":
                     return json_response(
                         success=False,
                         status_code=status.HTTP_400_BAD_REQUEST,
                         message="no pending invite found",
-                        error="no pending invite found"
+                        error="no pending invite found",
                     )
             except FamilyMember.DoesNotExist:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="Invite not Found",
-                    error="Invite not Found"
+                    error="Invite not Found",
                 )
 
-            invite.status = 'accepted' if action == 'accept' else 'rejected'
+            invite.status = "accepted" if action == "accept" else "rejected"
             invite.receiver_id = user
             invite.receiver_relation = receiver_relation
             invite.save()
 
-            if action == 'accept':
+            if action == "accept":
+                if not receiver_relation:
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message="receiver_relation is required",
+                        error="receiver_relation is required",
+                    )
                 # Send notification to sender
                 body = f"{user.fullname} has accepted your friend request"
                 notification_data = {
-                    "user_id": invite.sender_id,
+                    "user_id": invite.sender_id.id,
                     "notification_type": NotificationType.REQUEST,
                     "body": body,
                 }
                 notification_serializer = NotificationSerializer(data=notification_data)
                 if notification_serializer.is_valid():
                     notification_serializer.save()
+                else:
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message=notification_serializer.errors,
+                        error=ErrorConst.MISSING_PARAMETER,
+                    )
                 try:
                     user_device = UserDevice.objects.filter(user_id=user.id)
                     # .order_by('-updated_at').first()
@@ -258,7 +288,7 @@ class MemberInviteActionView(APIView):
 
                 except:
                     pass
-            elif action == 'reject':
+            elif action == "reject":
                 # # Send notification to sender
                 # body = f"{user.fullname} has rejected your friend request"
                 # notification_data = {
@@ -280,15 +310,22 @@ class MemberInviteActionView(APIView):
 
                 # except:
                 #     pass
-                
+
                 # delete request
                 invite.delete()
+                
+            
+            notification = Notifications.objects.filter(
+                id=notification_id,
+            )
+            notification.delete()
+                
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=f"Invitation {action}ed successfully",
-                result=FamilyMemberSerializer(invite).data
+                result=FamilyMemberSerializer(invite).data,
             )
 
         except Exception as e:
@@ -296,9 +333,8 @@ class MemberInviteActionView(APIView):
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e)
+                error=str(e),
             )
-
 
 
 # class FetchFamilyMemberRequestView(APIView):
@@ -341,17 +377,18 @@ class MemberInviteActionView(APIView):
 
 class fetchInvitersView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
-    
+
     def get(self, request):
         try:
             user = request.cur_user
-            sender_id = request.data.get('sender_id')
+            sender_id = request.query_params.get("sender_id")
+
             if not sender_id:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_400_BAD_REQUEST,
                     message="Sender ID is required",
-                    error="Sender ID is required"
+                    error="Sender ID is required",
                 )
             try:
                 sender = User.objects.get(id=sender_id)
@@ -360,20 +397,23 @@ class fetchInvitersView(APIView):
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="Sender not found",
-                    error="Sender not found"
+                    error="Sender not found",
+                )
+
+            members = FamilyMember.objects.filter(
+                sender_id=sender_id, receiver_mail=user.email, status="pending"
             )
-            
-            members = FamilyMember.objects.filter(sender_id=sender_id, receiver_id=user.id, status='pending')
+            print(user.id)
             if not members.exists():
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
                     message="No pending requests found",
-                    result=[]
+                    result=[],
                 )
-            
+
             response = [
-                {    
+                {
                     "member_id": member.id,
                     "sender_profile_image": sender.profile_pic_url,
                     "sender_fullname": sender.fullname,
@@ -387,15 +427,16 @@ class fetchInvitersView(APIView):
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.FAMILY_MEMBERS_FOUND,
-                result=response
+                result=response,
             )
         except Exception as e:
             return json_response(
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e)
+                error=str(e),
             )
+
 
 class FamilyMemberDetailView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -403,38 +444,86 @@ class FamilyMemberDetailView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-            member_id = request.query_params.get('member_id')
-            
+            member_id = request.query_params.get("member_id")
+
             if not member_id:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_400_BAD_REQUEST,
                     message="Member ID is required",
-                    error="Member ID is required"
+                    error="Member ID is required",
                 )
-            
+
             # Get family member relationship
             family_member = FamilyMember.objects.get(
                 Q(id=member_id),
-                Q(sender_id=user.id) | Q(receiver_id=user.id),
-                status='accepted'
+                Q(sender_id=user.id) | Q(receiver_mail=user.email),
+                status="accepted",
             )
+            
+            receiver = User.objects.get(email=family_member.receiver_mail)
 
-            # Get shared messages
-            shared_messages = Messages.objects.filter(
-                Q(sender_id=user.id, message_receivers__receiver_id=family_member.receiver_id) 
-            ).order_by('-created_at')
+            # Get shared messages through MessageReceivers
+            sent_messages = Messages.objects.filter(
+                Q(
+                    sender_id=user.id,
+                    id__in=MessageReceivers.objects.filter(
+                        receiver_id=receiver.id
+                    ).values_list('message_id', flat=True)
+                )
+            ).order_by("-created_at")
+            
+            # received messsages
+            received_messages = Messages.objects.filter(
+                Q(
+                    sender_id=receiver.id,
+                    id__in=MessageReceivers.objects.filter(
+                        receiver_id=user.id
+                    ).values_list('message_id', flat=True)
+                ),
+                scheduled_date_time__lte=timezone.now()
+            ).order_by("-created_at")
+            
+            
+            
+            
+            # if i am the receiver
+            if user.email == family_member.receiver_mail:
+                relation = family_member.receiver_relation
+                try:
+                    inviter = User.objects.get(id=family_member.sender_id.id)
+                    inviter_fullname = inviter.fullname
+                    inviter_profile_image = inviter.profile_pic_url
+                    inviter_id = inviter.id
+                except User.DoesNotExist:
+                    inviter = None
+                
+                
+            # if i am the sender
+            if user.id == family_member.sender_id.id:
+                relation = family_member.sender_relation
+                try:
+                    inviter = User.objects.get(email=family_member.receiver_mail)
+                    inviter_fullname = inviter.fullname
+                    inviter_profile_image = inviter.profile_pic_url
+                    inviter_id = inviter.id
+                except User.DoesNotExist:
+                    inviter = None
 
             response_data = {
-                'relationship': FamilyMemberSerializer(family_member).data,
-                'shared_messages': MessageSerializer(shared_messages, many=True).data
+                "relation": relation,
+                "inviter_fullname": inviter_fullname,
+                "inviter_profile_image": inviter_profile_image,
+                "inviter_id": inviter_id,
+                "sent_messages": MessageSerializer(sent_messages, many=True).data if  sent_messages else [],
+                "received_messages": MessageSerializer(received_messages, many=True).data if received_messages else [],
             }
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Family member details fetched successfully",
-                result=response_data
+                result=response_data,
             )
 
         except FamilyMember.DoesNotExist:
@@ -442,16 +531,17 @@ class FamilyMemberDetailView(APIView):
                 success=False,
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Family member not found",
-                error="No such family connection exists"
+                error="No such family connection exists",
             )
         except Exception as e:
             return json_response(
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e)
+                error=str(e),
             )
-            
+
+
 class UpdateRelationView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
@@ -459,39 +549,40 @@ class UpdateRelationView(APIView):
         try:
             user = request.cur_user
             data = request.data
-            member_id = data.get('member_id')
-            relation = data.get('relation')
+            member_id = data.get("member_id")
+            relation = data.get("relation")
             family_member = FamilyMember.objects.get(id=member_id)
-            
-            #If the current user is the receiver
+
+            # If the current user is the receiver
             if family_member.receiver_id == user.id:
                 family_member.receiver_relation = relation
-            #If the current user is the sender
+            # If the current user is the sender
             elif family_member.sender_id == user.id:
                 family_member.sender_relation = relation
-            
-            family_member.save()            
-            
+
+            family_member.save()
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Family member updated successfully",
-                result=FamilyMemberSerializer(family_member).data
+                result=FamilyMemberSerializer(family_member).data,
             )
         except FamilyMember.DoesNotExist:
             return json_response(
                 success=False,
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Family member not found",
-                error="No such family connection exists"
+                error="No such family connection exists",
             )
         except Exception as e:
             return json_response(
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e)
+                error=str(e),
             )
+
 
 class MemberView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
