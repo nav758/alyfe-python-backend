@@ -964,7 +964,7 @@ class MessageView(APIView):
                 media_url = request.data.get("media_url")
                 scheduled_date_time = request.data.get("scheduled_date_time")
                 on_date = request.data.get("on_date")
-                upon_passing = request.data.get("upon_passing")
+                upon_passing = request.data.get("upon_passing", False)
                 message_receivers = request.data.get("message_receivers", None)
 
                 subscription = (
@@ -1025,6 +1025,7 @@ class MessageView(APIView):
                     "event_type": event_type,
                     "media_url": media_url,
                     "scheduled_date_time": scheduled_date_time,
+                    "upon_passing": upon_passing,
                 }
 
                 # if not message_receivers:

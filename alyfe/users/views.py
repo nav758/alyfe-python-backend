@@ -46,6 +46,7 @@ from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from socials.models import *
 import logging
 from utils.template import *
+from django.db.models import Q
 
 load_dotenv()
 
@@ -2204,6 +2205,13 @@ class ReportUserDeath(APIView):
             
                 user_data.is_alive = False
                 user_data.save()
+
+                # Send all schedule upon passing and non schedule messages
+
+                messages = Messages.objects.filter(sender_id=user_id, upon_passing=True)
+
+                schedule_messages = messages.filter(scheduled_date_time__isnull=False).update(scheduled_date_time=timezone.now())
+
                 return json_response(
                     status_code=status.HTTP_200_OK,
                     success=False,
