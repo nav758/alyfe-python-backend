@@ -71,24 +71,7 @@ def send_sms(to_phone_number, message):
         return None
 
 
-def accept_request(email):
-    try:
-        try:
-            members = FamilyMember.objects.filter(
-                receiver_mail=email, status=Status.PENDING
-            )
-            with transaction.atomic():
-                members.update(status=Status.ACCEPTED)
-        except FamilyMember.DoesNotExist:
-            pass
 
-    except Exception as e:
-        return json_response(
-            success=False,
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            message=ErrorConst.SOMETHING_WENT_WRONG,
-            error=str(e),
-        )
 
 
 class UserRegisterView(APIView):
@@ -195,7 +178,7 @@ class UserRegisterView(APIView):
                 }
                 print("User Data : ", user_data)
 
-                accept_request(email=email)
+                
 
                 register_serializer = UserRegisterSerializer(data=user_data)
                 if register_serializer.is_valid():
@@ -536,7 +519,7 @@ class SocialLoginView(APIView):
 
             if email:
                 email = str(email).strip().lower()
-                accept_request(email=email)
+                
 
             with transaction.atomic():
                 user_data = User.objects.filter(
