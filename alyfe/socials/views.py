@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.core.paginator import Paginator
 from utils.utilities import run_notification
 from subscription_app.models import Subscriptions
+from users.models import Guardians
 
 # from pushjack import APNSClient
 # from pushjack import APNSMessage
@@ -496,6 +497,15 @@ class FamilyMemberDetailView(APIView):
                 scheduled_date_time__lte=timezone.now()
             ).order_by("-created_at")
             
+            guardian = False
+            is_guardian = False
+            try:
+                Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
+                guardian = True
+                Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
+                is_guardian = True
+            except Guardians.DoesNotExist:
+                pass
         
 
             response_data = {
@@ -505,6 +515,8 @@ class FamilyMemberDetailView(APIView):
                 "inviter_id": inviter.id,
                 "sent_messages": MessageSerializer(sent_messages, many=True).data if  sent_messages else [],
                 "received_messages": MessageSerializer(received_messages, many=True).data if received_messages else [],
+                "guardian":guardian,
+                "is_guardian":is_guardian,
             }
 
             return json_response(

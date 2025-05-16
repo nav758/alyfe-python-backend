@@ -18,6 +18,9 @@ urlpatterns = [
     path('unverified-users/', UnverifyEmailAndPhone.as_view(), name="unverified users"),
     path('token/refresh/', RefreshAccessToken.as_view(), name="refresh token"),
     path('device-token/update/', DevicetokenUpdate.as_view(), name="device token update"),
+
+    path('guardian/', GuardianView.as_view(), name="add guardians"),
+    path('report/death/', ReportUserDeath.as_view(), name="report user death"),
     
 ]
 

@@ -118,7 +118,7 @@ class OTPRequests(common_model):
         ordering = ["created_at"]
 
 
-class Gurdians(common_model):
+class Guardians(common_model):
     user_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column="user_id", related_name="guardians_of_me")
     guardian_id = models.ForeignKey(
         User, on_delete=models.CASCADE, db_column="guardian_id", related_name="my_guardians"

@@ -8,6 +8,7 @@ from .models import (
     OTPRequests,
     ROLE_CHOICES,
     STATUS_CHOICES,
+    Guardians
 )
 from .serializers import (
     UserRegisterSerializer,
@@ -16,6 +17,7 @@ from .serializers import (
     UserDeviceSerializer,
     SessionSerializer,
     OTPSerializer,
+    GuardiansSerializer
 )
 from subscription_app.models import Subscriptions
 from socials.models import *
@@ -2051,6 +2053,198 @@ class DevicetokenUpdate(APIView):
                     result={},
                     message=UserErrorConst.USER_NOT_FOUND,
                 )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class GuardianView(APIView):
+    authentication_classes=[APIKeyAuthentication, TokenAuthentication]
+
+    def post(self, request):
+        # try:
+            user = request.cur_user
+            # status = request.query_params.get('',True)
+
+            guardian_id = request.query_params.get('guardian_id', None)
+
+            if guardian_id is None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Guardian id is not found",
+                    error="Guardian id is not found",
+                )
+            
+            # Add validation for maximum two guardian
+            try:
+                Guardians.objects.get(user_id=user.id, guardian_id=guardian_id)
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Already mark as guardian",
+                    error="Already mark as guardian",
+                )
+            except Guardians.DoesNotExist:
+                pass
+
+            previous_guardians = Guardians.objects.filter(user_id=user.id).count()
+
+            if previous_guardians == 2:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Can't make more guardians. Limit reached",
+                    error="Can't make more guardians. Limit reached",
+                )
+            
+            guardian_data = {
+                'user_id': user.id,
+                'guardian_id': guardian_id,
+            }
+            guardian_serializer = GuardiansSerializer(data=guardian_data)
+            if guardian_serializer.is_valid():
+                guardian_serializer.save()
+            
+                return json_response(
+                    status_code=status.HTTP_201_CREATED,
+                    success=True,
+                    result={},
+                    message="Guardian created successfully",
+                    error="",
+                )
+            else:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Guardian not created successfully",
+                    error="Guardian not created successfully",
+                )
+
+        # except Exception as e:
+        #     return json_response(
+        #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        #         success=False,
+        #         result={},
+        #         message=ErrorConst.SOMETHING_WENT_WRONG,
+        #         error=str(e),
+        #     )
+
+    def delete(self, request):
+        # try:
+            user = request.cur_user
+            # status = request.query_params.get('',True)
+
+            guardian_id = request.query_params.get('guardian_id', None)
+
+            if guardian_id is None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Guardian id is not found",
+                    error="Guardian id is not found",
+                )
+
+            try:
+                guardian_data = Guardians.objects.get(user_id=user.id, guardian_id = guardian_id)
+
+                guardian_data.delete()
+
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=True,
+                    result={},
+                    message="Remove guardian successfully",
+                    error="Remove guardian successfully",
+                )
+            except Guardians.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Not your guardian",
+                    error="Not your guardian",
+                )
+
+        # except Exception as e:
+        #     return json_response(
+        #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        #         success=False,
+        #         result={},
+        #         message=ErrorConst.SOMETHING_WENT_WRONG,
+        #         error=str(e),
+        #     )
+
+
+class ReportUserDeath(APIView):
+
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def post(self, request):
+        try:
+            user = request.cur_user
+
+            user_id = request.query_params.get('user_id', None)
+
+            if user_id is None:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="User id is not found",
+                    error="User id is not found",
+                )
+            
+            try:
+                user_data = User.objects.get(id=user_id)
+                guardian_data = Guardians.objects.get(user_id=user_id, guardian_id=user.id)
+
+                if not user_data.is_alive :
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="User is already dead",
+                        error="User is already dead",
+                    )
+            
+                user_data.is_alive = False
+                user_data.save()
+                return json_response(
+                    status_code=status.HTTP_200_OK,
+                    success=False,
+                    result={},
+                    message="User death report successfully",
+                    error="User death report successfully",
+                )
+            except User.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="User does not exist",
+                    error="User does not exist",
+                )
+            except Guardians.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="You are not their guardian",
+                    error="You are not their guardian",
+                )
+
 
         except Exception as e:
             return json_response(
