@@ -86,6 +86,7 @@ class MessageReceivers(common_model):
 
 class NotificationType(models.TextChoices):
     REQUEST = 'request'
+    INVITE = 'invite'
     NEW_MESSAGE = 'new message'
     MESSAGE_UNLOCKED = 'message unlocked'
 
