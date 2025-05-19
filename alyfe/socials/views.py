@@ -274,6 +274,75 @@ class ReceivedMessagesView(APIView):
             )
             
             
+            
+class SentMessagesView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    def get(self, request):
+        try:
+            user = request.cur_user
+            sender_id = request.query_params.get("sender_id")
+            page_number = request.query_params.get("page", 1)
+            page_size = int(request.query_params.get("page_size", 20))
+            
+            if not sender_id:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="Receiver ID is required",
+                    error="Receiver ID is required",
+                )
+                
+            # Get shared messages through MessageReceivers
+            sent_messages = Messages.objects.filter(
+                Q(
+                    sender_id=user.id,
+                    id__in=MessageReceivers.objects.filter(
+                        receiver_id=sender_id
+                    ).values_list("message_id", flat=True),
+                )
+            ).order_by("-created_at")
+            
+            if not sent_messages.exists():
+                result_data = {
+                    "rows": [],
+                    "total_pages": 0,
+                    "total_items": 0,
+                    "current_page": 0,
+                }
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message="No messages found",
+                    result=result_data
+                )
+                
+            paginator = Paginator(sent_messages, page_size)
+            page = paginator.get_page(page_number)
+
+            message_serializer = MessageSerializer(page, many=True)
+
+            result_data = {
+                "rows": message_serializer.data,
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,
+            }
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Messages fetched successfully",
+                result=result_data
+            )
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+            
+            
 
 class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -589,16 +658,16 @@ class FamilyMemberDetailView(APIView):
                 "inviter_fullname": inviter.fullname,
                 "inviter_profile_image": inviter.profile_pic_url,
                 "inviter_id": inviter.id,
-                "sent_messages": (
-                    MessageSerializer(sent_messages, many=True).data
-                    if sent_messages
-                    else []
-                ),
-                "received_messages": (
-                    MessageSerializer(received_messages, many=True).data
-                    if received_messages
-                    else []
-                ),
+                # "sent_messages": (
+                #     MessageSerializer(sent_messages, many=True).data
+                #     if sent_messages
+                #     else []
+                # ),
+                # "received_messages": (
+                #     MessageSerializer(received_messages, many=True).data
+                #     if received_messages
+                #     else []
+                # ),
                 "guardian": guardian,
                 "is_guardian": is_guardian,
             }
@@ -748,7 +817,7 @@ class MemberView(APIView):
                     sender = sender_dict.get(sender_id)
                     if sender:
                         member_obj["id"] = member["id"]
-                        member_obj["relation"] = member["receiver_relation"]
+                        member_obj["relation"] = member["receiver_relation"] if member["receiver_relation"] else ""
                         member_obj["profile_pic_url"] = sender.profile_pic_url
                         member_obj["fullname"] = sender.fullname
                         member_obj["user_id"] = sender.id
