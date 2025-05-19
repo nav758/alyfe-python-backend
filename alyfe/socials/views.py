@@ -314,13 +314,11 @@ class MemberInviteActionView(APIView):
 
                 # delete request
                 invite.delete()
-                
-            
+
             notification = Notifications.objects.filter(
                 id=notification_id,
             )
             notification.delete()
-                
 
             return json_response(
                 success=True,
@@ -447,7 +445,6 @@ class FamilyMemberDetailView(APIView):
             user = request.cur_user
             sender_id = request.query_params.get("sender_id")
 
-            
             if not sender_id:
                 return json_response(
                     success=False,
@@ -455,7 +452,7 @@ class FamilyMemberDetailView(APIView):
                     message="Sender ID is required",
                     error="Sender ID is required",
                 )
-                
+
             try:
                 inviter = User.objects.get(id=sender_id)
             except User.DoesNotExist:
@@ -464,17 +461,17 @@ class FamilyMemberDetailView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="Sender not found",
                     error="Sender not found",
-            )
+                )
             print("sender_id", sender_id)
             print("user_id", user.id)
             #  curr User is receiver
             family_member = FamilyMember.objects.filter(
-                Q(sender_id=sender_id, receiver_mail=user.email) | Q(sender_id=user.id, receiver_mail=inviter.email), 
-                status="accepted"
+                Q(sender_id=sender_id, receiver_mail=user.email)
+                | Q(sender_id=user.id, receiver_mail=inviter.email),
+                status="accepted",
             ).first()
-            
+
             print(family_member)
- 
 
             # Get shared messages through MessageReceivers
             sent_messages = Messages.objects.filter(
@@ -482,21 +479,21 @@ class FamilyMemberDetailView(APIView):
                     sender_id=user.id,
                     id__in=MessageReceivers.objects.filter(
                         receiver_id=sender_id
-                    ).values_list('message_id', flat=True)
+                    ).values_list("message_id", flat=True),
                 )
             ).order_by("-created_at")
-            
+
             # received messsages
             received_messages = Messages.objects.filter(
                 Q(
                     sender_id=sender_id,
                     id__in=MessageReceivers.objects.filter(
                         receiver_id=user.id
-                    ).values_list('message_id', flat=True)
+                    ).values_list("message_id", flat=True),
                 ),
-                scheduled_date_time__lte=timezone.now()
+                scheduled_date_time__lte=timezone.now(),
             ).order_by("-created_at")
-            
+
             guardian = False
             is_guardian = False
             try:
@@ -506,17 +503,28 @@ class FamilyMemberDetailView(APIView):
                 is_guardian = True
             except Guardians.DoesNotExist:
                 pass
-        
 
             response_data = {
-                "relation": family_member.sender_relation if user.id == family_member.sender_id.id else family_member.receiver_relation,
+                "relation": (
+                    family_member.sender_relation
+                    if user.id == family_member.sender_id.id
+                    else family_member.receiver_relation
+                ),
                 "inviter_fullname": inviter.fullname,
                 "inviter_profile_image": inviter.profile_pic_url,
                 "inviter_id": inviter.id,
-                "sent_messages": MessageSerializer(sent_messages, many=True).data if  sent_messages else [],
-                "received_messages": MessageSerializer(received_messages, many=True).data if received_messages else [],
-                "guardian":guardian,
-                "is_guardian":is_guardian,
+                "sent_messages": (
+                    MessageSerializer(sent_messages, many=True).data
+                    if sent_messages
+                    else []
+                ),
+                "received_messages": (
+                    MessageSerializer(received_messages, many=True).data
+                    if received_messages
+                    else []
+                ),
+                "guardian": guardian,
+                "is_guardian": is_guardian,
             }
 
             return json_response(
@@ -551,7 +559,7 @@ class UpdateRelationView(APIView):
             data = request.data
             member_id = data.get("member_id")
             relation = data.get("relation")
-            
+
             if not relation:
                 return json_response(
                     success=False,
@@ -574,8 +582,8 @@ class UpdateRelationView(APIView):
                     status_code=status.HTTP_404_NOT_FOUND,
                     message="Family member not found",
                     error="No such family connection exists",
-            )
-        
+                )
+
             # If the current user is the receiver
             if family_member.receiver_id.id == user.id:
                 family_member.receiver_relation = relation
@@ -618,13 +626,13 @@ class MemberView(APIView):
 
             # Fetch members where the user is the sender
             sent_members_queryset = FamilyMember.objects.filter(
-                sender_id=user.id, status=Status.ACCEPTED
+                sender_id=user.id
             )
             print("sender", sent_members_queryset)
 
             # Fetch members where the user is the receiver
             received_members_queryset = FamilyMember.objects.filter(
-                receiver_mail=user.email, status=Status.ACCEPTED
+                receiver_mail=user.email
             )
             print("receiver", received_members_queryset)
 
@@ -1717,13 +1725,14 @@ class NotificationView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
+            print(user)
 
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 20))
 
-            notifications = Notifications.objects.filter(Q(user_id=user.id) | Q(user_email=user.email)).order_by(
-                "-created_at"
-            )
+            notifications = Notifications.objects.filter(
+                Q(user_id=user.id) | Q(user_email=user.email)
+            ).order_by("-created_at")
             if not notifications.exists():
 
                 result_data = {
@@ -1732,6 +1741,8 @@ class NotificationView(APIView):
                     "total_items": 0,
                     "current_page": 0,
                 }
+                
+            
 
                 return json_response(
                     success=True,
@@ -1739,6 +1750,10 @@ class NotificationView(APIView):
                     message="You've got no notifications",
                     result=result_data,
                 )
+            # Update user_id for notifications that have matching email but no user_id
+            notifications.filter(user_id__isnull=True, user_email=user.email).update(
+                user_id=user.id
+            )
 
             paginator = Paginator(notifications, page_size)
             page = paginator.get_page(page_number)
