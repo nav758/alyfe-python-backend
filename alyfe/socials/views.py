@@ -30,7 +30,7 @@ class InviteMemberView(APIView):
         try:
             user = request.cur_user
             receiver_mail = request.data.get("receiver_mail")
-            sender_relation = request.data.get("sender_relation")
+            sender_relation = request.data.get("relation")
             if receiver_mail:
                 receiver_mail = str(receiver_mail).strip().lower()
             required_fields = {
@@ -109,14 +109,14 @@ class InviteMemberView(APIView):
                     "user_id": member.id,
                     "sender_id": user.id,
                     "user_email": member.email,
-                    "notification_type": NotificationType.REQUEST,
+                    "notification_type": NotificationType.INVITE,
                 }
             except User.DoesNotExist:
                 notification_data = {
                     # "user_id": member.id,
-                    "user_email": member.email,
+                    "user_email": receiver_mail,
                     "sender_id": user.id,
-                    "notification_type": NotificationType.REQUEST,
+                    "notification_type": NotificationType.INVITE,
                 }
 
             if receiver:
@@ -1721,7 +1721,9 @@ class NotificationView(APIView):
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 20))
 
-            notifications = Notifications.objects.filter(user_id=user.id)
+            notifications = Notifications.objects.filter(Q(user_id=user.id) | Q(user_email=user.email)).order_by(
+                "-created_at"
+            )
             if not notifications.exists():
 
                 result_data = {
