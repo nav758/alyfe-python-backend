@@ -198,7 +198,82 @@ class InviteMemberView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
+            
+            
+            
+class ReceivedMessagesView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    def get(self, request):
+        try:
+            user = request.cur_user
+            sender_id = request.query_params.get("sender_id")
+            page_number = request.query_params.get("page", 1)
+            page_size = int(request.query_params.get("page_size", 20))
+            
+            if not sender_id:
+                return json_response(
+                    success=False,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    message="Sender ID is required",
+                    error="Sender ID is required",
+                )
+                
+            print("sender_id", sender_id)
+            print("user_id", user.id)
+                
+            # received messages
+            received_messages = Messages.objects.filter(
+                Q(
+                    sender_id=sender_id,
+                    id__in=MessageReceivers.objects.filter(
+                        receiver_id=user.id
+                    ).values_list("message_id", flat=True),
+                ),
+                scheduled_date_time__lte=timezone.now(),
+            ).order_by("-created_at")
+            print("received messages", received_messages)
+            if not received_messages.exists():
+                result_data = {
+                    "rows": [],
+                    "total_pages": 0,
+                    "total_items": 0,
+                    "current_page": 0,
+                }
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message="No messages found",
+                    result=result_data
+                )
+                
+            paginator = Paginator(received_messages, page_size)
+            page = paginator.get_page(page_number)
 
+            message_serializer = MessageSerializer(page, many=True)
+
+            result_data = {
+                "rows": message_serializer.data,
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,
+            }
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Messages fetched successfully",
+                result=result_data
+            )
+            
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+            
+            
 
 class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -400,10 +475,12 @@ class fetchInvitersView(APIView):
                 )
 
             members = FamilyMember.objects.filter(
-                sender_id=sender_id, receiver_mail=user.email, status="pending"
-            )
-            print(user.id)
-            if not members.exists():
+                sender_id=sender_id, 
+                receiver_mail=user.email, 
+                status="pending"
+            ).first()
+            
+            if not members:
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
@@ -411,23 +488,22 @@ class fetchInvitersView(APIView):
                     result=[],
                 )
 
-            response = [
-                {
-                    "member_id": member.id,
-                    "sender_profile_image": sender.profile_pic_url,
-                    "sender_fullname": sender.fullname,
-                    "sender_email": sender.email,
-                    "sender_relation": member.sender_relation,
-                    "status": member.status,
-                }
-                for member in members
-            ]
+            response = {
+                "member_id": members.id,
+                "sender_profile_image": sender.profile_pic_url,
+                "sender_fullname": sender.fullname,
+                "sender_email": sender.email,
+                "sender_relation": members.sender_relation,
+                "status": members.status,
+            }
+            
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.FAMILY_MEMBERS_FOUND,
                 result=response,
             )
+
         except Exception as e:
             return json_response(
                 success=False,
@@ -671,24 +747,37 @@ class MemberView(APIView):
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
                     if sender:
-                        member_obj["member_id"] = member["id"]
+                        member_obj["id"] = member["id"]
                         member_obj["relation"] = member["receiver_relation"]
                         member_obj["profile_pic_url"] = sender.profile_pic_url
                         member_obj["fullname"] = sender.fullname
                         member_obj["user_id"] = sender.id
                         member_obj["status"] = member["status"]
+                        member_obj["receiver_id"] = user.id
+                        member_obj["custom_relation"] = member["receiver_relation"] if member["receiver_relation"] else None
                         # member.pop("sender_id", None)
+
+
+       
+        
+        # case receiverId = "receiver_id"
+        
+    
+        
 
                 # If the current user is the sender
                 if sender_id == user.id:
                     receiver = User.objects.filter(email=receiver_mail).first()
                     if receiver:
-                        member_obj["member_id"] = member["id"]
+                        member_obj["id"] = member["id"]
                         member_obj["fullname"] = receiver.fullname
                         member_obj["profile_pic_url"] = receiver.profile_pic_url
                         member_obj["relation"] = member["sender_relation"]
                         member_obj["user_id"] = receiver.id
                         member_obj["status"] = member["status"]
+                        member_obj["receiver_id"] = receiver.id if receiver else None
+                        member_obj["custom_relation"] = member["sender_relation"] if member["sender_relation"] else None
+                        
                         # member.pop("receiver_mail", None)
 
                 enriched_member_data.append(member_obj)
