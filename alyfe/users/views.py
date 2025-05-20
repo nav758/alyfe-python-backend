@@ -54,6 +54,15 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 
+def add_recevier_id_in_family_member(user_email, user):
+    family_members = FamilyMember.objects.filter(receiver_mail=user_email)
+    print("family_members", family_members)
+    if family_members.exists():
+        for family_member in family_members:
+            family_member.receiver_id = user
+            family_member.save()
+    
+
 def send_sms(to_phone_number, message):
     account_sid = os.getenv("TWILIO_ACCOUNT_SID")
     auth_token = os.getenv("TWILIO_AUTH_TOKEN")
@@ -257,6 +266,7 @@ class UserRegisterView(APIView):
                     if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
                         subscription_required_for_message_creation = True
 
+                    add_recevier_id_in_family_member(user.email, user)
                     response_data = {
                         "id": user.id,
                         "fullname": user.fullname,
@@ -458,6 +468,7 @@ class UserLoginView(APIView):
                     "is_phone_verified": user.is_phone_verified,
                     "status": user.status,
                     "user_type": user.role,
+                    "is_alive": user.is_alive,
                     "subscription_data": subscription_data,
                     "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "createdAt": user.created_at,
@@ -689,6 +700,7 @@ class SocialLoginView(APIView):
                     "is_phone_verified": user_data.is_phone_verified,
                     "status": user_data.status,
                     "user_type": user_data.role,
+                    "is_alive": user_data.is_alive,
                     "subscription": subscription_data,
                     "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "createdAt": user_data.created_at,
@@ -895,6 +907,7 @@ class OTPVerificationForMobileLoginView(APIView):
                     "is_phone_verified": user.is_phone_verified,
                     "status": user.status,
                     "user_type": user.role,
+                    "is_alive": user.is_alive,
                     "subscription": subscription_data,
                     "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "createdAt": user.created_at,
@@ -983,6 +996,7 @@ class OTPVerificationForMobileLoginView(APIView):
                 "is_phone_verified": user.is_phone_verified,
                 "status": user.status,
                 "user_type": user.role,
+                "is_alive": user.is_alive,
                 "subscription": subscription_data,
                 "subscription_required_for_message_creation": subscription_required_for_message_creation,
                 "createdAt": user.created_at,
@@ -1300,6 +1314,7 @@ class UserDetailView(APIView):
                 "is_phone_verified": user.is_phone_verified,
                 "status": user.status,
                 "user_type": user.role,
+                "is_alive": user.is_alive,
                 "subscription": subscription_data,
                 "subscription_required_for_message_creation": subscription_required_for_message_creation,
                 "createdAt": user.created_at,
@@ -1405,6 +1420,7 @@ class UserDetailView(APIView):
                     "is_phone_verified": serialize_user_data.get("is_phone_verified"),
                     "is_email_verified": serialize_user_data.get("is_email_verified"),
                     "subscription": subscription_data,
+                    "is_alive": serialize_user_data.get("is_alive"),
                     "subscription_required_for_message_creation": subscription_required_for_message_creation,
                     "role": serialize_user_data.get("role"),
                     "email": serialize_user_data.get("email"),

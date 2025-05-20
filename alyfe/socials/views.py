@@ -291,7 +291,8 @@ class SentMessagesView(APIView):
                     message="Receiver ID is required",
                     error="Receiver ID is required",
                 )
-                
+            print("user_id", user.id) 
+            print("sender_id", sender_id)   
             # Get shared messages through MessageReceivers
             sent_messages = Messages.objects.filter(
                 Q(
@@ -807,14 +808,28 @@ class MemberView(APIView):
             sender_dict = {sender.id: sender for sender in senders}
 
             enriched_member_data = []
+            
             for member in member_data:
                 sender_id = member.get("sender_id")
                 receiver_mail = member.get("receiver_mail")
                 member_obj = {}
-
+                
+                
+                
                 # If the current user is the receiver
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
+                    
+                    guardian = False
+                    is_guardian = False
+                    try:
+                        Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
+                        guardian = True
+                        Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
+                        is_guardian = True
+                    except Guardians.DoesNotExist:
+                        pass
+                    
                     if sender:
                         member_obj["id"] = member["id"]
                         member_obj["relation"] = member["receiver_relation"] if member["receiver_relation"] else ""
@@ -822,12 +837,14 @@ class MemberView(APIView):
                         member_obj["fullname"] = sender.fullname
                         member_obj["user_id"] = sender.id
                         member_obj["status"] = member["status"]
-                        member_obj["receiver_id"] = user.id
+                        member_obj["receiver_id"] = sender.id
                         member_obj["custom_relation"] = member["receiver_relation"] if member["receiver_relation"] else None
+                        member_obj["guardian"] = guardian
+                        member_obj["is_guardian"] = is_guardian
+                        
                         # member.pop("sender_id", None)
 
 
-       
         
         # case receiverId = "receiver_id"
         
@@ -838,6 +855,16 @@ class MemberView(APIView):
                 if sender_id == user.id:
                     receiver = User.objects.filter(email=receiver_mail).first()
                     if receiver:
+                        guardian = False
+                        is_guardian = False
+                        try:
+                            Guardians.objects.get(user_id=user.id, guardian_id=receiver.id)
+                            guardian = True
+                            Guardians.objects.get(user_id=receiver.id, guardian_id=user.id)
+                            is_guardian = True
+                        except Guardians.DoesNotExist:
+                            pass
+                        
                         member_obj["id"] = member["id"]
                         member_obj["fullname"] = receiver.fullname
                         member_obj["profile_pic_url"] = receiver.profile_pic_url
@@ -846,10 +873,14 @@ class MemberView(APIView):
                         member_obj["status"] = member["status"]
                         member_obj["receiver_id"] = receiver.id if receiver else None
                         member_obj["custom_relation"] = member["sender_relation"] if member["sender_relation"] else None
+                        member_obj["guardian"] = guardian
+                        member_obj["is_guardian"] = is_guardian
                         
                         # member.pop("receiver_mail", None)
-
-                enriched_member_data.append(member_obj)
+                        
+                
+                if member_obj:
+                    enriched_member_data.append(member_obj)
 
             return json_response(
                 success=True,
