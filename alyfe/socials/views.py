@@ -1163,7 +1163,10 @@ class MessageView(APIView):
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing", False)
                 message_receivers = request.data.get("message_receivers", None)
-
+                print("scheduled_date_time", scheduled_date_time)
+                
+                if not scheduled_date_time:
+                    scheduled_date_time = str(timezone.now())
                 subscription = (
                     Subscriptions.objects.exclude(status="pending")
                     .filter(user_id=user.id)
