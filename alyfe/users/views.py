@@ -2224,9 +2224,7 @@ class ReportUserDeath(APIView):
 
                 # Send all schedule upon passing and non schedule messages
 
-                messages = Messages.objects.filter(sender_id=user_id, upon_passing=True)
-
-                schedule_messages = messages.filter(scheduled_date_time__isnull=False).update(scheduled_date_time=timezone.now())
+                schedule_messages = Messages.objects.filter(sender_id=user_id, upon_passing=True, scheduled_date_time__isnull=False).update(scheduled_date_time=timezone.now())
 
                 return json_response(
                     status_code=status.HTTP_200_OK,

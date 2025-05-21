@@ -1159,7 +1159,7 @@ class MessageView(APIView):
                 desc = request.data.get("desc")
                 event_type = request.data.get("event_type")
                 media_url = request.data.get("media_url")
-                scheduled_date_time = request.data.get("scheduled_date_time")
+                scheduled_date_time = request.data.get("scheduled_date_time", str(timezone.now()))
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing", False)
                 message_receivers = request.data.get("message_receivers", None)
@@ -1585,8 +1585,8 @@ class MessageForMeView(APIView):
             message_ids = message_receivers.values_list("message_id", flat=True)
 
             message = Messages.objects.filter(
-                id__in=message_ids, scheduled_date_time__lte=current_date_time
-            )
+                id__in=message_ids, scheduled_date_time__lte=current_date_time).filter(
+                Q(upon_passing=False) | (Q(upon_passing=True) & (Q(sender_id__is_alive=False))))
 
             if not message.exists():
                 result_data = {
