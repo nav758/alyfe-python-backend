@@ -1111,7 +1111,7 @@ class MessageView(APIView):
 
                         receiver["profile_pic_url"] = receiver_user.profile_pic_url
                         receiver["fullname"] = receiver_user.fullname
-                        receiver["relation"] = member.relation
+                        receiver["relation"] = member.receiver_relation
                         receiver.pop("receiver_mail", None)
 
                     item["receivers"] = message_receiver_serializer.data
@@ -1422,7 +1422,7 @@ class MessageViewById(APIView):
 
                     receiver["profile_pic_url"] = receiver_user.profile_pic_url
                     receiver["fullname"] = receiver_user.fullname
-                    receiver["relation"] = member.relation
+                    receiver["relation"] = member.receiver_relation
                     receiver.pop("receiver_mail", None)
 
                 message_data = message_serializer.data
