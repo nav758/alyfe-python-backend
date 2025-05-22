@@ -574,13 +574,13 @@ class MessagesharedView(APIView):
                     receiver_mail=receiver_id_mail,
                 ).first()
                 if relation:
-                    relation = relation.relation
+                    relation = relation.sender_relation
                 else:
                     relation = FamilyMember.objects.filter(
                         sender_id=receiver_user.id,
                         receiver_mail=sender.email,
                     ).first()
-                    relation = f"{sender.fullname} is {relation.relation} of {receiver_user.fullname}" if relation else None
+                    relation = relation.receiver_relation
                 print(sender_id, receiver_id_mail)
                 print(relation)
 
