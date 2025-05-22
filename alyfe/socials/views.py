@@ -410,7 +410,7 @@ class MemberInviteActionView(APIView):
                 body = f"{user.fullname} has accepted your friend request"
                 notification_data = {
                     "user_id": invite.sender_id.id,
-                    "notification_type": NotificationType.REQUEST,
+                    "notification_type": NotificationType.INFORMATION,
                     "body": body,
                 }
                 notification_serializer = NotificationSerializer(data=notification_data)
