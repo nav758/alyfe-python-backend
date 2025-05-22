@@ -833,6 +833,10 @@ class MemberView(APIView):
                     try:
                         Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
                         guardian = True
+                        
+                    except Guardians.DoesNotExist:
+                        pass
+                    try:
                         Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
                         is_guardian = True
                     except Guardians.DoesNotExist:
@@ -868,11 +872,14 @@ class MemberView(APIView):
                         try:
                             Guardians.objects.get(user_id=user.id, guardian_id=receiver.id)
                             guardian = True
+                            
+                        except Guardians.DoesNotExist:
+                            pass
+                        try:
                             Guardians.objects.get(user_id=receiver.id, guardian_id=user.id)
                             is_guardian = True
                         except Guardians.DoesNotExist:
                             pass
-                        
                         member_obj["id"] = member["id"]
                         member_obj["fullname"] = receiver.fullname
                         member_obj["profile_pic_url"] = receiver.profile_pic_url
