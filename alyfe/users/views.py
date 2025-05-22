@@ -792,6 +792,7 @@ class MobileLoginView(APIView):
                     "delivery_method": "sms",
                     "is_used": False,
                     "expires_at": expires_at,
+                    "updated_at": timezone.now(),
                 },
             )
 

@@ -1940,6 +1940,9 @@ class NotificationView(APIView):
             notifications = Notifications.objects.filter(
                 Q(user_id=user.id) | Q(user_email=user.email)
             ).order_by("-created_at")
+            
+            
+            
             if not notifications.exists():
 
                 result_data = {
@@ -1964,17 +1967,30 @@ class NotificationView(APIView):
 
             paginator = Paginator(notifications, page_size)
             page = paginator.get_page(page_number)
-
-            notification_serializer = NotificationSerializer(page, many=True)
+            
+            notification_response = [
+                {
+                    "id": notification.id,
+                    "user_id": notification.user_id.id,
+                    "notification_type": notification.notification_type,
+                    "body": notification.body,
+                    "created_at": notification.created_at,
+                    "updated_at": notification.updated_at,
+                    "is_read": notification.is_read,
+                    "sender_id": notification.sender_id if notification.sender_id else "",
+                    "user_email": notification.user_email if notification.user_email else "",
+                    
+                }for notification in page
+            ]
 
             result_data = {
-                "rows": notification_serializer.data,
+                "rows": notification_response,
                 "total_pages": paginator.num_pages,
                 "total_items": paginator.count,
                 "current_page": page.number,
             }
 
-            return json_response(
+            return json_response( 
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Notifications fetched successfully",
