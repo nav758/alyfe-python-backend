@@ -1970,17 +1970,16 @@ class NotificationView(APIView):
             
             notification_response = [
                 {
-                    "id": notification.id,
-                    "user_id": notification.user_id.id,
+                    "id": str(notification.id),  # Convert UUID to string
+                    "user_id": str(notification.user_id.id) if notification.user_id else None, 
                     "notification_type": notification.notification_type,
                     "body": notification.body,
-                    "created_at": notification.created_at,
-                    "updated_at": notification.updated_at,
+                    "created_at": notification.created_at.isoformat() if notification.created_at else None, 
+                    "updated_at": notification.updated_at.isoformat() if notification.updated_at else None, 
                     "is_read": notification.is_read,
-                    "sender_id": notification.sender_id if notification.sender_id else "",
-                    "user_email": notification.user_email if notification.user_email else "",
-                    
-                }for notification in page
+                    "sender_id": str(notification.sender_id.id) if notification.sender_id else "",  # Convert Sender ID to string
+                    "user_email": notification.user_email or "",
+                } for notification in page
             ]
 
             result_data = {
