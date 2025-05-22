@@ -2125,7 +2125,7 @@ class GuardianView(APIView):
                 body = f"{user.fullname} has added you as a guardian."
                 notification_data = {
                     "user_id": guardian_id,
-                    "notification_type": NotificationType.INVITE,
+                    "notification_type": NotificationType.INFORMATION,
                     "body": body,
                 }
                 notification_serializer = NotificationSerializer(data=notification_data)
@@ -2153,7 +2153,7 @@ class GuardianView(APIView):
                     result={},
                     message="Guardian created successfully",
                     error="",
-                )
+                ) 
             else:
                 return json_response(
                     status_code=status.HTTP_400_BAD_REQUEST,
