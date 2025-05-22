@@ -19,6 +19,8 @@ from .serializers import (
     OTPSerializer,
     GuardiansSerializer
 )
+from utils.utilities import run_notification
+from socials.serializers import *
 from subscription_app.models import Subscriptions
 from socials.models import *
 from subscription_app.serializers import SubscriptionsSerializer
@@ -2068,7 +2070,7 @@ class GuardianView(APIView):
     authentication_classes=[APIKeyAuthentication, TokenAuthentication]
 
     def post(self, request):
-        # try:
+        try:
             user = request.cur_user
             # status = request.query_params.get('',True)
 
@@ -2114,6 +2116,35 @@ class GuardianView(APIView):
             guardian_serializer = GuardiansSerializer(data=guardian_data)
             if guardian_serializer.is_valid():
                 guardian_serializer.save()
+                
+                
+                # Send notification to the guardian
+                
+            
+                body = f"{user.fullname} has added you as a guardian."
+                notification_data = {
+                    "user_id": guardian_id,
+                    "notification_type": NotificationType.INVITE,
+                    "body": body,
+                }
+                notification_serializer = NotificationSerializer(data=notification_data)
+                if notification_serializer.is_valid():
+                    notification_serializer.save()
+                    
+                # push notification
+                try:
+                    user_device = UserDevice.objects.filter(user_id=guardian_id)
+                    # .order_by('-updated_at').first()
+
+                    for device in user_device:
+                        device_token = device.device_token
+                        message = body
+                        run_notification(device_token, message)
+
+                except:
+                    pass
+                
+                device_tokens = UserDevice.objects.filter(user_id=guardian_id).values_list('device_token', flat=True)
             
                 return json_response(
                     status_code=status.HTTP_201_CREATED,
@@ -2130,15 +2161,17 @@ class GuardianView(APIView):
                     message="Guardian not created successfully",
                     error="Guardian not created successfully",
                 )
+                
+            
 
-        # except Exception as e:
-        #     return json_response(
-        #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        #         success=False,
-        #         result={},
-        #         message=ErrorConst.SOMETHING_WENT_WRONG,
-        #         error=str(e),
-        #     )
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                result={},
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
 
     def delete(self, request):
         # try:
@@ -2221,6 +2254,8 @@ class ReportUserDeath(APIView):
             
                 user_data.is_alive = False
                 user_data.save()
+                
+                
 
                 # Send all schedule upon passing and non schedule messages
 

@@ -424,7 +424,7 @@ class MemberInviteActionView(APIView):
                         error=ErrorConst.MISSING_PARAMETER,
                     )
                 try:
-                    user_device = UserDevice.objects.filter(user_id=user.id)
+                    user_device = UserDevice.objects.filter(user_id=invite.sender_id.id)
                     # .order_by('-updated_at').first()
 
                     for device in user_device:
@@ -645,10 +645,18 @@ class FamilyMemberDetailView(APIView):
             try:
                 Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
                 guardian = True
-                Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
-                is_guardian = True
+                
             except Guardians.DoesNotExist:
                 pass
+            
+            try:
+                Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
+                is_guardian = True
+                
+            except Guardians.DoesNotExist:
+                pass
+            
+            
 
             response_data = {
                 "relation": (
