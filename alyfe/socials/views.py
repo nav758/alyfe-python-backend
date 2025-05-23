@@ -275,8 +275,8 @@ class ReceivedMessagesView(APIView):
                     response_data.append({
                         "id": message["id"],
                         "sender_id": message["sender_id"],
-                        "sender_name": sender.fullname,
-                        "sender_email": sender.email,
+                        "fullname": sender.fullname,
+                        "profile_pic_url": sender.profile_pic_url,
                         "title": message["title"],
                         "desc": message["desc"],
                         "event_type": message["event_type"],
@@ -361,8 +361,8 @@ class SentMessagesView(APIView):
                         "message_type": message.message_type,
                         "music_track": message.music_track,
                         "receiver_id": receiver.id,
-                        "receiver_name": receiver.fullname,
-                        "receiver_profile_image": receiver.profile_pic_url
+                        "fullname": receiver.fullname,
+                        "profile_pic_url": receiver.profile_pic_url
                         
                         
                     })
