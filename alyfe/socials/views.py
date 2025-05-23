@@ -275,8 +275,8 @@ class ReceivedMessagesView(APIView):
                     response_data.append({
                         "id": message["id"],
                         "sender_id": message["sender_id"],
-                        "fullname": sender.fullname,
-                        "profile_pic_url": sender.profile_pic_url,
+                        "sender_fullname": sender.fullname,
+                        "sender_profile_pic_url": sender.profile_pic_url,
                         "title": message["title"],
                         "desc": message["desc"],
                         "event_type": message["event_type"],
@@ -285,6 +285,7 @@ class ReceivedMessagesView(APIView):
                         "music_track": message["music_track"],
                         "scheduled_date_time": message["scheduled_date_time"],
                         "is_downloadable": message["is_downloadable"],
+                        "created_at": message["created_at"],
                         
                     })
                 
@@ -361,10 +362,9 @@ class SentMessagesView(APIView):
                         "message_type": message.message_type,
                         "music_track": message.music_track,
                         "receiver_id": receiver.id,
-                        "fullname": receiver.fullname,
-                        "profile_pic_url": receiver.profile_pic_url
-                        
-                        
+                        "receiver_fullname": receiver.fullname,
+                        "receiver_profile_pic_url": receiver.profile_pic_url,
+                        "created_at": message.created_at
                     })
                     
             
@@ -2053,6 +2053,7 @@ class NotificationView(APIView):
             notifications.filter(user_id__isnull=True, user_email=user.email).update(
                 user_id=user.id
             )
+            notifications.filter(is_read=False).update(is_read=True)
 
             paginator = Paginator(notifications, page_size)
             page = paginator.get_page(page_number)
@@ -2105,7 +2106,52 @@ class NotificationView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-
+            
+class NotificationBatchView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+ 
+    def get(self, request):
+        try:
+            user = request.cur_user
+            print(user)
+ 
+            notifications = Notifications.objects.filter(
+                Q(user_id=user.id) | Q(user_email=user.email)
+            ).order_by("-created_at")
+ 
+            if not notifications.exists():
+ 
+                result_data = {
+                    "unread_count":0
+                }
+ 
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message="Notifications count",
+                    result=result_data,
+                )
+ 
+            unread_notification = notifications.filter(is_read=False).count()
+ 
+            result_data = {
+                "unread_count":unread_notification,
+            }
+ 
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Notifications count",
+                result=result_data,
+            )
+ 
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
 
 class AllMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
