@@ -22,4 +22,5 @@ urlpatterns = [
     path('fetch-inviters/', fetchInvitersView.as_view(), name='fetch-inviters'),
     path('received-messages/', ReceivedMessagesView.as_view(), name='received-messages'),
     path('sent-messages/', SentMessagesView.as_view(), name='sent-messages'),
+    path('all-messages/', AllMessagesView.as_view(), name='all-messages'),
 ]

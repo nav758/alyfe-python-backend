@@ -27,6 +27,11 @@ class Status(models.TextChoices):
     ACCEPTED = 'accepted', 'Accepted'
     REJECTED = 'rejected', 'Rejected'
 
+
+class MESSAGE_TYPE(models.TextChoices):
+    POST = 'post', 'Post'
+    ALBUM = 'album', 'Album'
+
 class FamilyMember(common_model):
     sender_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='sender_id',related_name='sent_family_requests')
     receiver_id = models.ForeignKey(User, on_delete=models.CASCADE, db_column='receiver_id',related_name='received_family_requests', null=True, blank=True)
@@ -64,11 +69,13 @@ class Messages(common_model):
     desc = models.TextField()
     event_type = models.CharField(choices=EventType.choices)
     media_url = models.JSONField(null=True, blank=True)
+    message_type = models.CharField(choices=MESSAGE_TYPE.choices,null=True, blank=True, default=MESSAGE_TYPE.POST)
+    music_track = models.JSONField(null=True, blank=True)
     scheduled_date_time = models.DateTimeField()
     notification_sent = models.BooleanField(default=False)
     on_date = models.BooleanField(default=True)
     upon_passing = models.BooleanField(default=False)
-    
+    is_downloadable = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'messages'

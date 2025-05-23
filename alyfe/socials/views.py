@@ -198,18 +198,18 @@ class InviteMemberView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-            
-            
-            
+
+
 class ReceivedMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
     def get(self, request):
         try:
             user = request.cur_user
             sender_id = request.query_params.get("sender_id")
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 20))
-            
+
             if not sender_id:
                 return json_response(
                     success=False,
@@ -217,20 +217,37 @@ class ReceivedMessagesView(APIView):
                     message="Sender ID is required",
                     error="Sender ID is required",
                 )
-                
+
             print("sender_id", sender_id)
             print("user_id", user.id)
-                
+
             # received messages
-            received_messages = Messages.objects.filter(
-                Q(
-                    sender_id=sender_id,
-                    id__in=MessageReceivers.objects.filter(
-                        receiver_id=user.id
-                    ).values_list("message_id", flat=True),
-                ),
-                scheduled_date_time__lte=timezone.now(),
-            ).order_by("-created_at")
+            # received_messages = Messages.objects.filter(
+            #     Q(
+            #         sender_id=sender_id,
+            #         id__in=MessageReceivers.objects.filter(
+            #             receiver_id=user.id
+            #         ).values_list("message_id", flat=True),
+            #     ),
+            #     scheduled_date_time__lte=timezone.now(),
+            # ).order_by("-created_at")
+
+            received_messages = (
+                Messages.objects.filter(
+                    Q(
+                        sender_id=sender_id,
+                        id__in=MessageReceivers.objects.filter(
+                            receiver_id=user.id
+                        ).values_list("message_id", flat=True),
+                    ),
+                    scheduled_date_time__lte=timezone.now(),
+                )
+                .filter(
+                    Q(upon_passing=False)
+                    | (Q(upon_passing=True) & (Q(sender_id__is_alive=False)))
+                )
+                .order_by("-created_at")
+            )
             print("received messages", received_messages)
             if not received_messages.exists():
                 result_data = {
@@ -243,16 +260,37 @@ class ReceivedMessagesView(APIView):
                     success=True,
                     status_code=status.HTTP_200_OK,
                     message="No messages found",
-                    result=result_data
+                    result=result_data,
                 )
-                
+
             paginator = Paginator(received_messages, page_size)
             page = paginator.get_page(page_number)
 
             message_serializer = MessageSerializer(page, many=True)
+            
+            response_data = []
+            for message in message_serializer.data:
+                sender = User.objects.filter(id=message["sender_id"]).first()
+                if sender:
+                    response_data.append({
+                        "id": message["id"],
+                        "sender_id": message["sender_id"],
+                        "sender_name": sender.fullname,
+                        "sender_email": sender.email,
+                        "title": message["title"],
+                        "desc": message["desc"],
+                        "event_type": message["event_type"],
+                        "media_url": message["media_url"],
+                        "message_type": message["message_type"],
+                        "music_track": message["music_track"],
+                        "scheduled_date_time": message["scheduled_date_time"],
+                        "is_downloadable": message["is_downloadable"],
+                        
+                    })
+                
 
             result_data = {
-                "rows": message_serializer.data,
+                "rows": response_data,
                 "total_pages": paginator.num_pages,
                 "total_items": paginator.count,
                 "current_page": page.number,
@@ -262,9 +300,9 @@ class ReceivedMessagesView(APIView):
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Messages fetched successfully",
-                result=result_data
+                result=result_data,
             )
-            
+
         except Exception as e:
             return json_response(
                 success=False,
@@ -272,18 +310,18 @@ class ReceivedMessagesView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-            
-            
-            
+
+
 class SentMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
     def get(self, request):
         try:
             user = request.cur_user
             sender_id = request.query_params.get("sender_id")
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 20))
-            
+
             if not sender_id:
                 return json_response(
                     success=False,
@@ -291,8 +329,8 @@ class SentMessagesView(APIView):
                     message="Receiver ID is required",
                     error="Receiver ID is required",
                 )
-            print("user_id", user.id) 
-            print("sender_id", sender_id)   
+            print("user_id", user.id)
+            print("sender_id", sender_id)
             # Get shared messages through MessageReceivers
             sent_messages = Messages.objects.filter(
                 Q(
@@ -301,7 +339,34 @@ class SentMessagesView(APIView):
                         receiver_id=sender_id
                     ).values_list("message_id", flat=True),
                 )
+ 
+
             ).order_by("-created_at")
+            
+            
+            
+            response_data = []
+            for message in sent_messages:
+                receiver = User.objects.filter(id=sender_id).first()
+                if receiver:
+                    response_data.append({
+                        "id": message.id,
+                        "desc": message.desc,
+                        "title": message.title,
+                        "is_downloadable": message.is_downloadable,
+                        "upon_passing": message.upon_passing,
+                        "scheduled_date_time": message.scheduled_date_time,
+                        "event_type": message.event_type,
+                        "media_url": message.media_url,
+                        "message_type": message.message_type,
+                        "music_track": message.music_track,
+                        "receiver_id": receiver.id,
+                        "receiver_name": receiver.fullname,
+                        "receiver_profile_image": receiver.profile_pic_url
+                        
+                        
+                    })
+                    
             
             if not sent_messages.exists():
                 result_data = {
@@ -314,16 +379,16 @@ class SentMessagesView(APIView):
                     success=True,
                     status_code=status.HTTP_200_OK,
                     message="No messages found",
-                    result=result_data
+                    result=response_data,
                 )
-                
+
             paginator = Paginator(sent_messages, page_size)
             page = paginator.get_page(page_number)
 
-            message_serializer = MessageSerializer(page, many=True)
+            
 
             result_data = {
-                "rows": message_serializer.data,
+                "rows": response_data,
                 "total_pages": paginator.num_pages,
                 "total_items": paginator.count,
                 "current_page": page.number,
@@ -333,7 +398,7 @@ class SentMessagesView(APIView):
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Messages fetched successfully",
-                result=result_data
+                result=result_data,
             )
         except Exception as e:
             return json_response(
@@ -342,8 +407,7 @@ class SentMessagesView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-            
-            
+
 
 class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -545,11 +609,9 @@ class fetchInvitersView(APIView):
                 )
 
             members = FamilyMember.objects.filter(
-                sender_id=sender_id, 
-                receiver_mail=user.email, 
-                status="pending"
+                sender_id=sender_id, receiver_mail=user.email, status="pending"
             ).first()
-            
+
             if not members:
                 return json_response(
                     success=True,
@@ -566,7 +628,7 @@ class fetchInvitersView(APIView):
                 "sender_relation": members.sender_relation,
                 "status": members.status,
             }
-            
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
@@ -645,18 +707,16 @@ class FamilyMemberDetailView(APIView):
             try:
                 Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
                 guardian = True
-                
+
             except Guardians.DoesNotExist:
                 pass
-            
+
             try:
                 Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
                 is_guardian = True
-                
+
             except Guardians.DoesNotExist:
                 pass
-            
-            
 
             response_data = {
                 "relation": (
@@ -779,9 +839,7 @@ class MemberView(APIView):
             user = request.cur_user
 
             # Fetch members where the user is the sender
-            sent_members_queryset = FamilyMember.objects.filter(
-                sender_id=user.id
-            )
+            sent_members_queryset = FamilyMember.objects.filter(sender_id=user.id)
             print("sender", sent_members_queryset)
 
             # Fetch members where the user is the receiver
@@ -816,24 +874,22 @@ class MemberView(APIView):
             sender_dict = {sender.id: sender for sender in senders}
 
             enriched_member_data = []
-            
+
             for member in member_data:
                 sender_id = member.get("sender_id")
                 receiver_mail = member.get("receiver_mail")
                 member_obj = {}
-                
-                
-                
+
                 # If the current user is the receiver
                 if receiver_mail == user.email:
                     sender = sender_dict.get(sender_id)
-                    
+
                     guardian = False
                     is_guardian = False
                     try:
                         Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
                         guardian = True
-                        
+
                     except Guardians.DoesNotExist:
                         pass
                     try:
@@ -841,27 +897,30 @@ class MemberView(APIView):
                         is_guardian = True
                     except Guardians.DoesNotExist:
                         pass
-                    
+
                     if sender:
                         member_obj["id"] = member["id"]
-                        member_obj["relation"] = member["receiver_relation"] if member["receiver_relation"] else ""
+                        member_obj["relation"] = (
+                            member["receiver_relation"]
+                            if member["receiver_relation"]
+                            else ""
+                        )
                         member_obj["profile_pic_url"] = sender.profile_pic_url
                         member_obj["fullname"] = sender.fullname
                         member_obj["user_id"] = sender.id
                         member_obj["status"] = member["status"]
                         member_obj["receiver_id"] = sender.id
-                        member_obj["custom_relation"] = member["receiver_relation"] if member["receiver_relation"] else None
+                        member_obj["custom_relation"] = (
+                            member["receiver_relation"]
+                            if member["receiver_relation"]
+                            else None
+                        )
                         member_obj["guardian"] = guardian
                         member_obj["is_guardian"] = is_guardian
-                        
+
                         # member.pop("sender_id", None)
 
-
-        
-        # case receiverId = "receiver_id"
-        
-    
-        
+                # case receiverId = "receiver_id"
 
                 # If the current user is the sender
                 if sender_id == user.id:
@@ -870,13 +929,17 @@ class MemberView(APIView):
                         guardian = False
                         is_guardian = False
                         try:
-                            Guardians.objects.get(user_id=user.id, guardian_id=receiver.id)
+                            Guardians.objects.get(
+                                user_id=user.id, guardian_id=receiver.id
+                            )
                             guardian = True
-                            
+
                         except Guardians.DoesNotExist:
                             pass
                         try:
-                            Guardians.objects.get(user_id=receiver.id, guardian_id=user.id)
+                            Guardians.objects.get(
+                                user_id=receiver.id, guardian_id=user.id
+                            )
                             is_guardian = True
                         except Guardians.DoesNotExist:
                             pass
@@ -887,13 +950,16 @@ class MemberView(APIView):
                         member_obj["user_id"] = receiver.id
                         member_obj["status"] = member["status"]
                         member_obj["receiver_id"] = receiver.id if receiver else None
-                        member_obj["custom_relation"] = member["sender_relation"] if member["sender_relation"] else None
+                        member_obj["custom_relation"] = (
+                            member["sender_relation"]
+                            if member["sender_relation"]
+                            else None
+                        )
                         member_obj["guardian"] = guardian
                         member_obj["is_guardian"] = is_guardian
-                        
+
                         # member.pop("receiver_mail", None)
-                        
-                
+
                 if member_obj:
                     enriched_member_data.append(member_obj)
 
@@ -936,6 +1002,14 @@ class MemberByIdView(APIView):
                 try:
                     receiver = User.objects.get(email=receiver_email)
                     receiver_id = receiver.id
+                    try:
+                        Guardians.objects.get(user_id=user.id, guardian_id=receiver_id).delete()
+                    except Guardians.DoesNotExist:
+                        pass
+                    try:
+                        Guardians.objects.get(guardian_id=user.id, user_id=receiver_id).delete()
+                    except Guardians.DoesNotExist:
+                        pass
                 except User.DoesNotExist:
                     receiver_id = None
             else:
@@ -952,14 +1026,21 @@ class MemberByIdView(APIView):
 
                 if message_receivers.exists():
                     message_receivers.delete()
-
+                    
                 massage_receiver = MessageReceivers.objects.filter(
                     message_id__sender_id=receiver_id, receiver_id=user.id
                 )
 
                 if massage_receiver.exists():
                     massage_receiver.delete()
-
+                try:
+                    Guardians.objects.get(user_id=user.id, guardian_id=receiver_id).delete()
+                except Guardians.DoesNotExist:
+                    pass
+                try:
+                    Guardians.objects.get(guardian_id=user.id, user_id=receiver_id).delete()
+                except Guardians.DoesNotExist:
+                    pass
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
@@ -1174,12 +1255,18 @@ class MessageView(APIView):
                 desc = request.data.get("desc")
                 event_type = request.data.get("event_type")
                 media_url = request.data.get("media_url")
-                scheduled_date_time = request.data.get("scheduled_date_time", str(timezone.now()))
+                message_type = request.data.get("message_type", MESSAGE_TYPE.POST)
+                is_downloadable = request.data.get("is_downloadable", False)
+                music_track = request.data.get("music_track", None)
+                scheduled_date_time = request.data.get(
+                    "scheduled_date_time", str(timezone.now())
+                )
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing", False)
                 message_receivers = request.data.get("message_receivers", None)
-                print("scheduled_date_time", scheduled_date_time)
                 
+                print("scheduled_date_time", scheduled_date_time)
+
                 if not scheduled_date_time:
                     scheduled_date_time = str(timezone.now())
                 subscription = (
@@ -1241,6 +1328,9 @@ class MessageView(APIView):
                     "media_url": media_url,
                     "scheduled_date_time": scheduled_date_time,
                     "upon_passing": upon_passing,
+                    "message_type": message_type,
+                    "music_track": music_track,
+                    "is_downloadable": is_downloadable
                 }
 
                 # if not message_receivers:
@@ -1603,8 +1693,11 @@ class MessageForMeView(APIView):
             message_ids = message_receivers.values_list("message_id", flat=True)
 
             message = Messages.objects.filter(
-                id__in=message_ids, scheduled_date_time__lte=current_date_time).filter(
-                Q(upon_passing=False) | (Q(upon_passing=True) & (Q(sender_id__is_alive=False))))
+                id__in=message_ids, scheduled_date_time__lte=current_date_time
+            ).filter(
+                Q(upon_passing=False)
+                | (Q(upon_passing=True) & (Q(sender_id__is_alive=False)))
+            ).order_by("-created_at")
 
             if not message.exists():
                 result_data = {
@@ -1728,7 +1821,7 @@ class MessageForMeByIdView(APIView):
             message_data["sender_fullname"] = sender.fullname
             message_data["sender_profile_pic_url"] = sender.profile_pic_url
             message_data.pop("on_date", None)
-
+            print("message_data", message_data)
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
@@ -1940,9 +2033,7 @@ class NotificationView(APIView):
             notifications = Notifications.objects.filter(
                 Q(user_id=user.id) | Q(user_email=user.email)
             ).order_by("-created_at")
-            
-            
-            
+
             if not notifications.exists():
 
                 result_data = {
@@ -1951,8 +2042,6 @@ class NotificationView(APIView):
                     "total_items": 0,
                     "current_page": 0,
                 }
-                
-            
 
                 return json_response(
                     success=True,
@@ -1967,19 +2056,32 @@ class NotificationView(APIView):
 
             paginator = Paginator(notifications, page_size)
             page = paginator.get_page(page_number)
-            
+
             notification_response = [
                 {
                     "id": str(notification.id),  # Convert UUID to string
-                    "user_id": str(notification.user_id.id) if notification.user_id else None, 
+                    "user_id": (
+                        str(notification.user_id.id) if notification.user_id else None
+                    ),
                     "notification_type": notification.notification_type,
                     "body": notification.body,
-                    "created_at": notification.created_at.isoformat() if notification.created_at else None, 
-                    "updated_at": notification.updated_at.isoformat() if notification.updated_at else None, 
+                    "created_at": (
+                        notification.created_at.isoformat()
+                        if notification.created_at
+                        else None
+                    ),
+                    "updated_at": (
+                        notification.updated_at.isoformat()
+                        if notification.updated_at
+                        else None
+                    ),
                     "is_read": notification.is_read,
-                    "sender_id": str(notification.sender_id.id) if notification.sender_id else "",  # Convert Sender ID to string
+                    "sender_id": (
+                        str(notification.sender_id.id) if notification.sender_id else ""
+                    ),  # Convert Sender ID to string
                     "user_email": notification.user_email or "",
-                } for notification in page
+                }
+                for notification in page
             ]
 
             result_data = {
@@ -1989,11 +2091,121 @@ class NotificationView(APIView):
                 "current_page": page.number,
             }
 
-            return json_response( 
+            return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Notifications fetched successfully",
                 result=result_data,
+            )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
+
+
+class AllMessagesView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        try:
+            user = request.cur_user
+            current_time = timezone.now()
+            # Get all messages where user is either sender or receiver
+            messages_sent = Messages.objects.filter(sender_id=user.id).order_by(
+                "-created_at"
+            )
+            messages_received = (
+                Messages.objects.filter(
+                    id__in=MessageReceivers.objects.filter(
+                        receiver_id=user.id
+                    ).values_list("message_id", flat=True),
+                    scheduled_date_time__lte=current_time,
+                )
+                .filter(
+                    Q(upon_passing=False) | Q(upon_passing=True, sender_id__is_alive=False)
+                )
+                .order_by("-created_at")
+            )
+            
+            messages = messages_sent | messages_received
+
+            messages = messages.order_by("-created_at")
+            if not messages.exists():
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message="You've got no messages",
+                    result={
+                        "rows": [],
+                        "total_pages": 0,
+                        "total_items": 0,
+                        "current_page": 1,
+                    },
+                )
+
+            response_data = {
+                "rows": [],
+                "total_pages": 1,
+                "total_items": len(messages),
+                "current_page": 1,
+            }
+
+            for message in messages:
+                # Get message receivers
+                receivers = MessageReceivers.objects.filter(message_id=message.id)
+
+                if message.sender_id.id == user.id:
+                    # Current user is sender
+                    for receiver in receivers:
+                        receiver_user = User.objects.filter(
+                            id=receiver.receiver_id.id
+                        ).first()
+                        if receiver_user:
+                            row = {
+                                "id": str(message.id),
+                                "receiver_id": str(receiver_user.id),
+                                "receiver_fullname": receiver_user.fullname,
+                                "receiver_profile_pic_url": receiver_user.profile_pic_url,
+                                "title": message.title,
+                                "desc": message.desc,
+                                "event_type": message.event_type,
+                                "media_url": message.media_url,
+                                "scheduled_date_time": message.scheduled_date_time.isoformat(),
+                                "upon_passing": message.upon_passing,
+                                "message_status": "sent",
+                                "is_downloadable": message.is_downloadable
+                            }
+                            response_data["rows"].append(row)
+                else:
+                    # Current user is receiver
+                    sender = User.objects.filter(id=message.sender_id.id).first()
+                    if sender:
+                        row = {
+                            "id": str(message.id),
+                            "sender_id": str(sender.id),
+                            "sender_fullname": sender.fullname,
+                            "sender_profile_pic_url": sender.profile_pic_url,
+                            "title": message.title,
+                            "desc": message.desc,
+                            "event_type": message.event_type,
+                            "media_url": message.media_url,
+                            "scheduled_date_time": message.scheduled_date_time.isoformat(),
+                            "upon_passing": message.upon_passing,
+                            "message_status": "receive",
+                            "is_downloadable": message.is_downloadable
+                            
+                        }
+                        response_data["rows"].append(row)
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Messages fetched successfully",
+                result=response_data,
             )
 
         except Exception as e:
