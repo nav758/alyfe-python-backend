@@ -1952,7 +1952,40 @@ class MessageReceiverView(APIView):
                 pass
 
             data = {"message_id": message_id, "receiver_id": receiver_id}
+            
+            # notification
+            formatted_date = format_date(str(receiver_message.scheduled_date_time))
+            
+            body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
 
+            notification_data = {
+                "user_id": receiver_id,
+                "notification_type": NotificationType.NEW_MESSAGE,
+                "body": body,
+            }
+            notification_serializer = NotificationSerializer(
+                data=notification_data
+            )
+            if notification_serializer.is_valid():
+                notification_serializer.save()
+
+            try:
+                # user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
+                # device_token = user_device.device_token
+                # message = body
+                # run_notification(device_token, message)
+
+                user_device = UserDevice.objects.filter(
+                    user_id=receiver_id
+                )
+                # .order_by('-updated_at').first()
+
+                for device in user_device:
+                    device_token = device.device_token
+                    message = body
+                    run_notification(device_token, message)
+            except:
+                pass
             message_receiver_serializer = MessageReceiversSerializer(data=data)
             if message_receiver_serializer.is_valid():
                 message_receiver_serializer.save()
@@ -2223,7 +2256,8 @@ class AllMessagesView(APIView):
                                 "scheduled_date_time": message.scheduled_date_time.isoformat(),
                                 "upon_passing": message.upon_passing,
                                 "message_status": "sent",
-                                "is_downloadable": message.is_downloadable
+                                "is_downloadable": message.is_downloadable,
+                                "created_at": message.created_at.isoformat(),
                             }
                             response_data["rows"].append(row)
                 else:
@@ -2242,7 +2276,8 @@ class AllMessagesView(APIView):
                             "scheduled_date_time": message.scheduled_date_time.isoformat(),
                             "upon_passing": message.upon_passing,
                             "message_status": "receive",
-                            "is_downloadable": message.is_downloadable
+                            "is_downloadable": message.is_downloadable,
+                            "created_at": message.created_at.isoformat(),
                             
                         }
                         response_data["rows"].append(row)
