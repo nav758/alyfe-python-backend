@@ -2222,13 +2222,11 @@ class GuardianView(APIView):
 
 
 class ReportUserDeath(APIView):
-
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
     def post(self, request):
         try:
             user = request.cur_user
-
             user_id = request.query_params.get('user_id', None)
 
             if user_id is None:
@@ -2244,7 +2242,7 @@ class ReportUserDeath(APIView):
                 user_data = User.objects.get(id=user_id)
                 guardian_data = Guardians.objects.get(user_id=user_id, guardian_id=user.id)
 
-                if not user_data.is_alive :
+                if not user_data.is_alive:
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
@@ -2256,22 +2254,52 @@ class ReportUserDeath(APIView):
                 user_data.is_alive = False
                 user_data.save()
                 
+                # Get all upon_passing messages that are scheduled and due
+                messages = Messages.objects.filter(
+                    sender_id=user_id,
+                    upon_passing=True,
+                    scheduled_date_time__lte=timezone.now()
+                )
                 
+                for message in messages:
+                    # Get all receivers for this message
+                    message_receivers = MessageReceivers.objects.filter(message_id=message.id)
+                    print("message_receivers", message_receivers)
+                    
+                    for receiver in message_receivers:
+                        body = f"Message from {user_data.fullname} has been unlocked."
 
-                # Send all schedule upon passing and non schedule messages
+                        # Create notification for each receiver
+                        notification_data = {
+                            "user_id": receiver.receiver_id.id,
+                            "notification_type": NotificationType.NEW_MESSAGE,
+                            "body": body,
+                        }
+                        
+                        notification_serializer = NotificationSerializer(data=notification_data)
+                        if notification_serializer.is_valid():
+                            notification_serializer.save()
 
-                # schedule_messages = Messages.objects.filter(sender_id=user_id, upon_passing=True, scheduled_date_time__isnull=False).update(scheduled_date_time=timezone.now())
+                        # Send push notification to all devices of the receiver
+                        try:
+                            user_devices = UserDevice.objects.filter(user_id=receiver.receiver_id.id)
+                            for device in user_devices:
+                                run_notification(device.device_token, body)
+                        except Exception as e:
+                            print(f"Push notification failed for user {receiver.receiver_id.id}: {str(e)}")
+                            continue
 
                 return json_response(
                     status_code=status.HTTP_200_OK,
-                    success=False,
+                    success=True,  # Changed to True since operation was successful
                     result={},
-                    message="User death report successfully",
-                    error="User death report successfully",
+                    message="User death reported successfully",
+                    error=None,  # Remove error when successful
                 )
+
             except User.DoesNotExist:
                 return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_404_NOT_FOUND,  # Changed to 404
                     success=False,
                     result={},
                     message="User does not exist",
@@ -2279,13 +2307,12 @@ class ReportUserDeath(APIView):
                 )
             except Guardians.DoesNotExist:
                 return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
+                    status_code=status.HTTP_403_FORBIDDEN,  # Changed to 403
                     success=False,
                     result={},
                     message="You are not their guardian",
                     error="You are not their guardian",
                 )
-
 
         except Exception as e:
             return json_response(
