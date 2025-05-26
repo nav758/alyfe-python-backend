@@ -203,6 +203,7 @@ class InviteMemberView(APIView):
 
 class ReceivedMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -316,6 +317,7 @@ class ReceivedMessagesView(APIView):
 
 class SentMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -412,6 +414,7 @@ class SentMessagesView(APIView):
 
 class MemberInviteActionView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def post(
         self,
@@ -586,6 +589,7 @@ class MemberInviteActionView(APIView):
 
 class fetchInvitersView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -648,6 +652,7 @@ class fetchInvitersView(APIView):
 
 class FamilyMemberDetailView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -767,6 +772,7 @@ class FamilyMemberDetailView(APIView):
 
 class UpdateRelationView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def patch(self, request):
         try:
@@ -834,6 +840,7 @@ class UpdateRelationView(APIView):
 
 class MemberView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -982,6 +989,7 @@ class MemberView(APIView):
 
 class MemberByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def delete(self, request, id):
         try:
@@ -1129,6 +1137,7 @@ def delete_from_member(email):
 
 class MessageView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -1472,6 +1481,7 @@ class MessageView(APIView):
 
 class MessageViewById(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request, id):
         try:
@@ -1664,6 +1674,7 @@ class MessageViewById(APIView):
 
 class MessageForMeView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -1775,6 +1786,7 @@ class MessageForMeView(APIView):
 
 class MessageForMeByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request, id):
         try:
@@ -1914,6 +1926,7 @@ class MessageForMeByIdView(APIView):
 
 class MessageReceiverView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def post(self, request):
         try:
@@ -2015,6 +2028,7 @@ class MessageReceiverView(APIView):
 
 class MessageReceiverByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def delete(self, request, id):
         try:
@@ -2055,6 +2069,7 @@ class MessageReceiverByIdView(APIView):
 
 class NotificationView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
@@ -2143,6 +2158,7 @@ class NotificationView(APIView):
             
 class NotificationBatchView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
  
     def get(self, request):
         try:
@@ -2189,6 +2205,7 @@ class NotificationBatchView(APIView):
 
 class AllMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def get(self, request):
         try:
