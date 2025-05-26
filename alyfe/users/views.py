@@ -2281,7 +2281,7 @@ class ReportUserDeath(APIView):
                     print("message_receivers", message_receivers)
                     
                     for receiver in message_receivers:
-                        body = f"Message from {user_data.fullname} has been unlocked."
+                        body = f"{user_data.fullname} has left messages to be delivered to you"
 
                         # Create notification for each receiver
                         notification_data = {

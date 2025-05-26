@@ -10,11 +10,12 @@ from .serializers import *
 from django.db import transaction
 from django.utils import timezone
 from datetime import datetime
-from django.core.paginator import Paginator
+from django.core.paginator import Paginator, EmptyPage
 from utils.utilities import run_notification
 from subscription_app.models import Subscriptions
 from users.models import Guardians
-
+from dateutil import parser
+from django.utils import timezone
 # from pushjack import APNSClient
 # from pushjack import APNSMessage
 # from pushjack import APNSClient, APNSMessage
@@ -734,6 +735,7 @@ class FamilyMemberDetailView(APIView):
                 "inviter_fullname": inviter.fullname,
                 "inviter_profile_image": inviter.profile_pic_url,
                 "inviter_id": inviter.id,
+                "is_alive": inviter.is_alive,
                 # "sent_messages": (
                 #     MessageSerializer(sent_messages, many=True).data
                 #     if sent_messages
@@ -1331,7 +1333,9 @@ class MessageView(APIView):
                 #             error="scheduled_date_time should be in the format 'YYYY-MM-DDTHH:MM:SS'"
                 #         )
                 notification_sent = False
-                if datetime.strptime(scheduled_date_time, "%Y-%m-%d %H:%M:%S.%f%z") <= timezone.now():
+                # 2025-05-26T08:26:00Z
+                scheduled_dt = parser.parse(scheduled_date_time)
+                if scheduled_dt <= timezone.now():
                     notification_sent = True
 
                 message_data = {
@@ -1423,7 +1427,8 @@ class MessageView(APIView):
                                 receiver_user = User.objects.get(id=receiver_id)
 
                                 body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
-
+                                if scheduled_dt <= timezone.now():
+                                    body = f"Hey, {user.fullname} has sent you a new message."
                                 notification_data = {
                                     "user_id": receiver_user.id,
                                     "notification_type": NotificationType.NEW_MESSAGE,
@@ -2214,6 +2219,8 @@ class AllMessagesView(APIView):
 
     def get(self, request):
         try:
+            page_number = request.query_params.get("page", 1)
+            page_size = int(request.query_params.get("page_size", 20))
             user = request.cur_user
             current_time = timezone.now()
             # Get all messages where user is either sender or receiver
@@ -2234,8 +2241,8 @@ class AllMessagesView(APIView):
             )
             
             messages = messages_sent | messages_received
-
             messages = messages.order_by("-created_at")
+
             if not messages.exists():
                 return json_response(
                     success=True,
@@ -2249,14 +2256,23 @@ class AllMessagesView(APIView):
                     },
                 )
 
+            # Apply pagination
+            paginator = Paginator(messages, page_size)
+            try:
+                current_page = paginator.page(page_number)
+            except EmptyPage:
+                # If page is out of range, deliver last page of results
+                current_page = paginator.page(paginator.num_pages)
+
             response_data = {
                 "rows": [],
-                "total_pages": 1,
-                "total_items": len(messages),
-                "current_page": 1,
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": current_page.number,
             }
 
-            for message in messages:
+            # Process only the messages on the current page
+            for message in current_page:
                 # Get message receivers
                 receivers = MessageReceivers.objects.filter(message_id=message.id)
 
@@ -2301,7 +2317,6 @@ class AllMessagesView(APIView):
                             "message_status": "receive",
                             "is_downloadable": message.is_downloadable,
                             "created_at": message.created_at.isoformat(),
-                            
                         }
                         response_data["rows"].append(row)
 
