@@ -729,6 +729,7 @@ class FamilyMemberDetailView(APIView):
                 "inviter_fullname": inviter.fullname,
                 "inviter_profile_image": inviter.profile_pic_url,
                 "inviter_id": inviter.id,
+                "is_alive": inviter.is_alive,
                 # "sent_messages": (
                 #     MessageSerializer(sent_messages, many=True).data
                 #     if sent_messages
