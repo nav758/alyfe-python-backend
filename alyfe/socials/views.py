@@ -9,6 +9,7 @@ from .models import *
 from .serializers import *
 from django.db import transaction
 from django.utils import timezone
+from datetime import datetime
 from django.core.paginator import Paginator
 from utils.utilities import run_notification
 from subscription_app.models import Subscriptions
@@ -1329,6 +1330,9 @@ class MessageView(APIView):
                 #             message="Invalid date format",
                 #             error="scheduled_date_time should be in the format 'YYYY-MM-DDTHH:MM:SS'"
                 #         )
+                notification_sent = False
+                if datetime.strptime(scheduled_date_time, "%Y-%m-%d %H:%M:%S.%f%z") <= timezone.now():
+                    notification_sent = True
 
                 message_data = {
                     "sender_id": user.id,
@@ -1340,7 +1344,8 @@ class MessageView(APIView):
                     "upon_passing": upon_passing,
                     "message_type": message_type,
                     "music_track": music_track,
-                    "is_downloadable": is_downloadable
+                    "is_downloadable": is_downloadable,
+                    "notification_sent": notification_sent
                 }
 
                 # if not message_receivers:
@@ -1428,8 +1433,8 @@ class MessageView(APIView):
                                     data=notification_data
                                 )
                                 if notification_serializer.is_valid():
+                                    
                                     notification_serializer.save()
-
                                 try:
                                     # user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
                                     # device_token = user_device.device_token
