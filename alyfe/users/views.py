@@ -2278,6 +2278,7 @@ class ReportUserDeath(APIView):
                         
                         notification_serializer = NotificationSerializer(data=notification_data)
                         if notification_serializer.is_valid():
+                            message.notification_sent = True
                             notification_serializer.save()
 
                         # Send push notification to all devices of the receiver
