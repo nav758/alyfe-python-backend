@@ -5,10 +5,6 @@ from django.utils import timezone
 from socials.models import *
 from socials.serializers import *
 from django.db.models import Q
-<<<<<<< Updated upstream
-
-=======
->>>>>>> Stashed changes
 
 class Command(BaseCommand):
     def handle(self, *args, **kwargs):
@@ -19,12 +15,6 @@ class Command(BaseCommand):
         print(current_date_time)
         # current_date = current_date_time.date()  # Current date (without time)
         # current_hour = current_date_time.hour  # Current hour
-<<<<<<< Updated upstream
-=======
-    
-        # message = Messages.objects.filter(scheduled_date_time__lte=current_date_time, notification_sent= False)
-        message = Messages.objects.filter(scheduled_date_time__lte=current_date_time, notification_sent= False).filter(Q(upon_passing=False) | Q(Q(upon_passing=True) & Q(sender_id__is_alive=False)))
->>>>>>> Stashed changes
 
         # message = Messages.objects.filter(scheduled_date_time__lte=current_date_time, notification_sent= False)
         message = Messages.objects.filter(
