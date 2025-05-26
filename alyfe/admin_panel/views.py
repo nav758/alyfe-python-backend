@@ -316,6 +316,8 @@ class UserDetailViewBYUserId(APIView):
             # Manually check if user exists
             try:
                 user_to_delete = User.objects.get(id=user_id)
+                notification = Notifications.objects.filter(user_email = user_to_delete.email)
+                notification.delete()
             except User.DoesNotExist:
                 return json_response(
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -663,8 +665,16 @@ class UserDeleteView(APIView):
                     message="User ID is required",
                     result={},
                 )
+                
+            
 
             user = User.objects.get(id=id)
+            notification = Notifications.objects.filter(user_email = user.email)
+            if not notification:
+                print("No notification found")
+            print(notification)
+            notification.delete()
+            gyfjyfnuy
             user.delete()
 
             return json_response(

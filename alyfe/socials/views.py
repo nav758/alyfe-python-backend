@@ -1416,7 +1416,8 @@ class MessageView(APIView):
                                 receiver_user = User.objects.get(id=receiver_id)
 
                                 body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
-
+                                if scheduled_dt <= timezone.now():
+                                    body = f"Hey, {user.fullname} has sent you a new message."
                                 notification_data = {
                                     "user_id": receiver_user.id,
                                     "notification_type": NotificationType.NEW_MESSAGE,
