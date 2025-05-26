@@ -4,7 +4,7 @@ from rest_framework import status
 from utils.utilities import CheckValidations, json_response, format_date
 from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
 from django.core.mail import send_mail
-from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication, IsUserAlive
 from .models import *
 from .serializers import *
 from django.db import transaction
@@ -25,6 +25,7 @@ from django.db.models import Q
 
 class InviteMemberView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def post(self, request):
         try:

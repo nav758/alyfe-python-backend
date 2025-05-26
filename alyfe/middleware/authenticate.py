@@ -96,3 +96,17 @@ class IsVerifiedUser(BasePermission):
         
         # Doubt Do i have to add current user in req obj or not?
         return True
+
+
+class IsUserAlive(BasePermission):
+
+    def has_permission(self, request, view):
+        # Check if the user verify their account or not
+        # print("Permission class : ",request.cur_user.is_verified)
+        user = request.cur_user
+        print(user.is_alive)
+        if not user.is_alive:
+            raise PermissionDenied("User is marked as death. Don't have permission to do action")
+        
+        return True
+    

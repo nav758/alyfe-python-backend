@@ -22,4 +22,5 @@ urlpatterns = [
     path('api/v1/admin/', include('admin_panel.urls')),
     path('api/v1/social/',include('socials.urls')),
     path('api/v1/subscription/', include('subscription_app.urls')),
+    path('api/v1/', include('chat.urls')),
 ] 

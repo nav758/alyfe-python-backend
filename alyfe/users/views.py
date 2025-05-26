@@ -2086,6 +2086,18 @@ class GuardianView(APIView):
                     error="Guardian id is not found",
                 )
             
+            # Add validation to check whether both are family member or not
+            try:
+                FamilyMember.objects.get(Q(sender_id=user.id, receiver_id = guardian_id) | Q(sender_id=guardian_id, receiver_id = user.id)) 
+            except FamilyMember.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Can't mark as guardian to non-family member",
+                    error="Can't mark as guardian to non-family member",
+                )
+
             # Add validation for maximum two guardian
             try:
                 Guardians.objects.get(user_id=user.id, guardian_id=guardian_id)
