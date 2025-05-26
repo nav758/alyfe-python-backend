@@ -2267,7 +2267,7 @@ class ReportUserDeath(APIView):
                     print("message_receivers", message_receivers)
                     
                     for receiver in message_receivers:
-                        body = f"{user.fullname} has left messages to be delivered to you"
+                        body = f"{user_data.fullname} has left messages to be delivered to you"
 
                         # Create notification for each receiver
                         notification_data = {
