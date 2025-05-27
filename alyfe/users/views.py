@@ -27,7 +27,7 @@ from subscription_app.serializers import SubscriptionsSerializer
 import jwt
 import requests
 from django.conf import settings
-from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication, IsUserAlive
 from rest_framework.exceptions import AuthenticationFailed
 from utils.utilities import json_response, CheckValidations, get_tokens
 from django.contrib.auth import authenticate
@@ -2071,6 +2071,7 @@ class DevicetokenUpdate(APIView):
 
 class GuardianView(APIView):
     authentication_classes=[APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def post(self, request):
         try:
@@ -2088,6 +2089,18 @@ class GuardianView(APIView):
                     error="Guardian id is not found",
                 )
             
+            # Add validation to check whether both are family member or not
+            try:
+                FamilyMember.objects.get(Q(sender_id=user.id, receiver_id = guardian_id) | Q(sender_id=guardian_id, receiver_id = user.id)) 
+            except FamilyMember.DoesNotExist:
+                return json_response(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    success=False,
+                    result={},
+                    message="Can't mark as guardian to non-family member",
+                    error="Can't mark as guardian to non-family member",
+                )
+
             # Add validation for maximum two guardian
             try:
                 Guardians.objects.get(user_id=user.id, guardian_id=guardian_id)
@@ -2225,6 +2238,7 @@ class GuardianView(APIView):
 
 class ReportUserDeath(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
 
     def post(self, request):
         try:
@@ -2244,7 +2258,7 @@ class ReportUserDeath(APIView):
                 user_data = User.objects.get(id=user_id)
                 guardian_data = Guardians.objects.get(user_id=user_id, guardian_id=user.id)
 
-                if not user_data.is_alive:
+                if not user_data.is_alive :
                     return json_response(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         success=False,
@@ -2255,7 +2269,7 @@ class ReportUserDeath(APIView):
             
                 user_data.is_alive = False
                 user_data.save()
-                
+
                 # Get all upon_passing messages that are scheduled and due
                 messages = Messages.objects.filter(
                     sender_id=user_id,
@@ -2294,15 +2308,14 @@ class ReportUserDeath(APIView):
 
                 return json_response(
                     status_code=status.HTTP_200_OK,
-                    success=True,  # Changed to True since operation was successful
+                    success=False,
                     result={},
-                    message="User death reported successfully",
-                    error=None,  # Remove error when successful
+                    message="User death report successfully",
+                    error="User death report successfully",
                 )
-
             except User.DoesNotExist:
                 return json_response(
-                    status_code=status.HTTP_404_NOT_FOUND,  # Changed to 404
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
                     message="User does not exist",
@@ -2310,12 +2323,13 @@ class ReportUserDeath(APIView):
                 )
             except Guardians.DoesNotExist:
                 return json_response(
-                    status_code=status.HTTP_403_FORBIDDEN,  # Changed to 403
+                    status_code=status.HTTP_400_BAD_REQUEST,
                     success=False,
                     result={},
                     message="You are not their guardian",
                     error="You are not their guardian",
                 )
+
 
         except Exception as e:
             return json_response(

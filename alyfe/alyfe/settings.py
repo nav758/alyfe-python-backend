@@ -38,6 +38,8 @@ AUTH_USER_MODEL = "users.User"
 # Application definition
 
 INSTALLED_APPS = [
+    # 'channels',
+    # 'daphne',
     "corsheaders",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -53,6 +55,7 @@ INSTALLED_APPS = [
     "socials",
     "admin_panel",
     "subscription_app",
+    "chat",
 ]
 
 
@@ -124,7 +127,8 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = "alyfe.wsgi.application"
+# WSGI_APPLICATION = "alyfe.wsgi.application"
+ASGI_APPLICATION = "alyfe.asgi.application"
 
 
 # Database
@@ -177,6 +181,12 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+    },
+}
 
 
 # Internationalization

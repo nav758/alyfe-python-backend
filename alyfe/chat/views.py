@@ -1,0 +1,383 @@
+from rest_framework import status
+from rest_framework.views import APIView
+from .models import ChatRoom, ChatMessage, MessageDeliveryStatus, ChatParticipant, MessageMedia
+from users.models import User
+from .serializers import ChatRoomSerializer, MessageSerializer
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
+from utils.utilities import json_response, CheckValidations
+from utils.constantsMessages import ErrorConst, UserErrorConst
+from django.db.models.functions import TruncDate
+from django.db.models import Q, Count, Prefetch
+from collections import defaultdict
+from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+import math
+
+
+class ChatRoomView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        try:
+            user_id = request.cur_user.id
+
+            # Check Friends validation
+
+            if not User.objects.filter(id=user_id).exists():
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message=UserErrorConst.USER_ALREADY_EXIST, error=UserErrorConst.USER_ALREADY_EXIST)
+            
+            # blocked_chats = BlockList.objects.filter(
+            #     blocker=user_id).select_related('blocker', 'blocked')
+            
+            conversations = ChatRoom.objects.filter(participants=user_id).select_related('last_message').prefetch_related(Prefetch('participants', queryset=User.objects.only('id', 'fullname', 'email', 'profile_pic_url'))).order_by('-updated_at')
+
+            if len(conversations) > 0:
+                response_data = {
+                    "chatrooms": [
+                            {
+                            'id': conversation.id,
+                            'is_group_chat': conversation.is_group_chat,
+                            **({'group_name': conversation.name} if conversation.name else {}),
+                            **({'group_icon': conversation.group_icon} if conversation.group_icon else {}),
+                            **({'description': conversation.description} if conversation.description else {}),
+                            'participants': [
+                                    {
+                                    'id': participant.id,
+                                    'fullname': participant.fullname,
+                                    'email': participant.email,
+                                    'profile_pic': participant.profile_pic_url,
+                                }
+                                for participant in conversation.participants.all()
+                            ],
+                            'last_message': {
+                                'id': conversation.last_message.id,
+                                'text': conversation.last_message.message,
+                                'created_at': conversation.last_message.created_at,
+                            } if conversation.last_message else None,
+                            'created_at': conversation.created_at,
+                        }
+                        for conversation in conversations
+                    ]
+                }
+                return json_response(status_code=status.HTTP_200_OK, result=response_data, message="ChatRoom list fetched successfully", error="")
+            else:
+                return json_response(status_code=status.HTTP_200_OK, result=[], message="No conversation for this user", error="")
+
+        except Exception as e:
+            return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+    def post(self, request):
+        try:
+            # If conversation exist then return otherwise make new one bw users
+            is_group_chat = request.data.get('is_group_chat', False)
+            group_name = request.data.get('group_name', None)
+            group_icon = request.data.get('group_icon', None)
+            description = request.data.get('description', None)
+            user_ids = request.data.get('user_ids', None)
+
+            sender = request.cur_user
+            # if BlockList.objects.filter(blocker=sender, blocked=user_ids[1] if user_ids[0]==sender.id else user_ids[0]):
+            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User already blocked you. Can't do conversation", error="User already blocked you. Can't do conversation")
+
+            if is_group_chat and group_name is None:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Group name is required", error="Group name is required")
+
+            if user_ids is None:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Please send the users list.", error="Please send the users list.")
+
+            # Ensure exactly 2 users are provided
+            if len(user_ids) < 2:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Provide atleast two users.", error="Provide atleast two users.")
+
+            # Check if the user IDs are valid
+            try:
+                users = User.objects.filter(id__in=user_ids)
+                if len(users) < 2:
+                    raise User.DoesNotExist()
+            except (ValueError, ValidationError, User.DoesNotExist):
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Invalid user IDs.", error="Invalid user IDs.")
+
+            # Change this for one to one and group chat
+            chatroom = None
+            chatroom_status = status.HTTP_200_OK
+            # If same users trying to make diff group then currently they can't
+            chatrooms = ChatRoom.objects.annotate(
+                matched_users=Count('participants', filter=Q(participants__in=users), distinct=True),
+                total_users=Count('participants', distinct=True)
+            ).filter(
+                matched_users=len(users),
+                total_users=len(users)
+            ).first()
+
+            if chatrooms:
+                chatroom = chatrooms
+                print("ChatRoom Found")
+
+            if not chatroom:
+                chatroom_data = {
+                    "name":group_name,
+                    "is_group_chat": is_group_chat,
+                    "group_icon": group_icon,
+                    "description": description,
+                }
+                chatroom = ChatRoom.objects.create(**chatroom_data)
+                participant_entries = [
+                    ChatParticipant(
+                        chatroom=chatroom,
+                        user=user,
+                        role='admin' if is_group_chat and user.id == sender.id else 'member'
+                    )
+                    for user in users
+                ]
+
+                # Bulk insert in one DB hit
+                ChatParticipant.objects.bulk_create(participant_entries)
+                # chatroom.participants.set(users) 
+                print("New conversation created")
+                chatroom_status = status.HTTP_201_CREATED
+
+            conversation_data = ChatRoomSerializer(chatroom).data
+            # print(conversation_data)
+            response_data = {
+                "id" : conversation_data['id'],
+                "participants" : [{
+                    "id" : participant['id'],
+                    "fullname" : participant['fullname'],
+                    "email" : participant['email'],
+                } for participant in conversation_data['participants']
+                ]
+            }
+
+            return json_response(status_code=chatroom_status, success=True, result=response_data, message="ChatRoom fetch successfully", error="")
+            
+        except Exception as e:
+            return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+
+class MessageView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        # try:
+            user = request.cur_user
+            conversation_id = request.query_params.get('conversation_id', None)
+
+            required_fields = {"ChatRoom id": conversation_id
+                               }
+            
+            if conversation_id is None:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="ChatRoom id can't be empty or null", error="ChatRoom id can't be empty or null")
+
+            participants = ChatRoom.objects.get(id=conversation_id).participants.all()
+
+            # Validation to not show messages to user if they blocked ( show different messages to blocker and blocked user )
+            # if (BlockList.objects.filter(blocker=user, blocked=participants[1] if participants[0]==user else participants[0]) or BlockList.objects.filter(blocked=user, blocker=participants[1] if participants[0]==user else participants[0])):
+            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User blocked you. Can't see conversation", error="User blocked you. Can't see conversation")
+
+            if (validation_response := CheckValidations.check_missing_fields(required_fields=required_fields)):
+                return validation_response
+
+            if not User.objects.filter(id=user.id).exists():
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User does not exist", error="User does not exist")
+
+            if not ChatRoom.objects.filter(id=conversation_id).exists():
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="ChatRoom does not exist", error="ChatRoom does not exist")
+
+            messages = ChatMessage.objects.filter(room=conversation_id).select_related(
+                'sender', 'room').order_by('-created_at').prefetch_related(
+                    Prefetch(
+                    'messagedeliverystatus_set',
+                    queryset=MessageDeliveryStatus.objects.select_related('user'),
+                    to_attr='delivery_statuses'
+                )
+            ).annotate(date=TruncDate('created_at'))
+
+            page_number = int(request.GET.get(
+                'page')) if request.GET.get('page') else 1
+            total_count = int(len(messages))
+            limit = int(request.GET.get('limit')
+                        ) if request.GET.get('limit') else 10
+            messages_list_data = []
+            if not (page_number <= 0 or page_number > math.ceil(total_count/limit)):
+                paginator = Paginator(messages, limit)
+                page_obj = paginator.get_page(page_number)
+                messages_list_data = list(page_obj.object_list)
+
+            grouped_data = defaultdict(lambda: {})
+
+            for message in messages_list_data:
+                message_data = {
+                    'id': message.id,
+                    'message': message.message,
+                    'message_type': message.message_type,
+                    **({'message_media': [
+                        {
+                            'id': media.id,
+                            'media_url': media.media_url,
+                            'media_type': media.media_type,
+                        }
+                        for media in message.messages_media.all()
+                    ]} if message.messages_media.all() else {}),
+                    'sender': {
+                        'id': message.sender.id,
+                        'name': message.sender.fullname,
+                        'phone_no': message.sender.phone_no,
+                    },
+                    'receivers_status': [
+                        {
+                            'id': status.user.id,
+                            'delivered_at': status.delivered_at,
+                            'read_at': status.read_at,
+                        }
+                        for status in message.delivery_statuses
+                    ],
+                    'created_at': message.created_at,
+                }
+                date = message.date.strftime("%Y-%m-%d")
+                if date not in grouped_data:
+                    grouped_data[date] = []
+                grouped_data[date].append(message_data)
+
+            return json_response(status_code=status.HTTP_200_OK, result={"data":grouped_data,"count":total_count}, message="Messages list fetched successfully")
+        
+        # except ChatRoom.DoesNotExist:
+        #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Room id does not exist", error="Room id does not exist")
+
+        # except Exception as e:
+        #     return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+    def post(self, request):
+        # try:
+            sender = request.cur_user
+            data = request.data
+            room_id = data.get('room_id', None)
+            message_text = data.get('message', None)
+            message_type = data.get('message_type', "text")
+            media_url = data.get('media_url', None)
+            media_type = data.get('media_type', "text")
+            users = data.get('users', None)
+
+            # print("Message Users : ", media_url)
+
+            # if BlockList.objects.filter(blocker=sender.id, blocked=users[1] if users[0]==str(sender.id) else users[0]).first():
+            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't sent message to a blocked user", error="Can't sent message to a blocked user")
+            
+            # if BlockList.objects.filter(blocked=sender.id, blocker=users[1] if users[0]==str(sender.id) else users[0]).first():
+            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't sent message. You are blocked by him", error="Can't sent message. You are blocked by him")
+
+            if not User.objects.filter(id=sender.id).exists():
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User does not exist", error="User does not exist")
+            
+            if message_type == "text" and message_text == None:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't send an empty message", error="Can't send an empty message")
+            
+            if message_type == "media" and len(media_url) == 0 and len(media_type) == 0:
+                return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't send an empty message", error="Can't send an empty message")
+            
+            # Add validation to check type of media url and media type must be list
+            with transaction.atomic():
+                message_data = {
+                    'sender': sender.id,
+                    'room': room_id,
+                    'message': message_text,
+                    'message_type': message_type,
+                }
+                message_serializer = MessageSerializer(data=message_data)
+                print("Media type : ", media_type)
+                if message_serializer.is_valid():
+                    message_serializer.save()
+                    # Make media entry in media model
+                    if media_type and media_url:
+                        message_media_data = [
+                            MessageMedia(
+                                message_id=message_serializer.data['id'],  
+                                media_url=url,
+                                media_type=type
+                            )
+                            for url, type in zip(media_url, media_type)  
+                        ]
+                        MessageMedia.objects.bulk_create(message_media_data)
+                    # Make delivery entries for all receivers for particular msg
+                    delivery_status_data = [
+                        MessageDeliveryStatus(
+                            message_id=message_serializer.data['id'],  
+                            user_id=user_id
+                        )
+                        for user_id in users if user_id != str(sender.id)  # I have an doubt that whether i have to create entries for all users including sender or only receivers which received the message in conversation chat
+                    ]
+                    MessageDeliveryStatus.objects.bulk_create(delivery_status_data)
+                    room = ChatRoom.objects.get(id=room_id)
+                    room_serializer = ChatRoomSerializer(
+                        room, data={'last_message': message_serializer.data['id']}, partial=True)
+                    if room_serializer.is_valid():
+                        room_serializer.save()
+                        response_data = {
+                            'id': message_serializer.data['id'],
+                            'sender': message_serializer.data['sender'],
+                            'chatroom': message_serializer.data['room'],
+                            'message': message_serializer.data['message'],
+                        }
+                        # jbjshd
+                        return json_response(status_code=status.HTTP_201_CREATED, result=response_data, message="ChatRoom registered successfully")
+                    else:
+                        return json_response(success=False, message="Last Message not save properly in conversation", error=message_serializer.errors, result={}, status_code=status.HTTP_400_BAD_REQUEST)
+                else:
+                    return json_response(success=False, message="Message not make properly", error=message_serializer.errors, result={}, status_code=status.HTTP_400_BAD_REQUEST)
+
+        # except Exception as e:
+        #     return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+
+
+class UserProfileView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def get(self, request):
+        try:
+            user_id = request.query_params.get('user_id', None)
+            print(user_id)
+
+            if user_id is None:
+                return json_response(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    success=False,
+                    message="User id can't be empty or null"
+                )
+
+            user = User.objects.get(id=user_id)
+            print(user)
+
+            # friends_count = Friendship.objects.filter(sender=user).count()
+            # bookmark_count = Bookmark.objects.filter(user_id=user.id).count()
+            response_data = {
+                "id": user.id,
+                "fullname": user.fullname,
+                "username": user.username,
+                "profile_pic_url": user.profile_pic_url,
+                "is_private": user.is_private,
+                # "friends": 100,
+                # "bookmarks": bookmark_count,
+            }
+            return json_response(
+                status_code=status.HTTP_200_OK,
+                result=response_data,
+                message="User details fetched successfully"
+            )
+
+        except User.DoesNotExist:
+            return json_response(
+                status_code=status.HTTP_404_NOT_FOUND,
+                success=False,
+                message="User not found",
+                error="User not found"
+            )
+
+        except Exception as e:
+            return json_response(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                success=False,
+                message="Something went wrong",
+                error=str(e)
+            )
+

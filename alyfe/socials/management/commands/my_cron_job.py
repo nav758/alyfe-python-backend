@@ -6,7 +6,6 @@ from socials.models import *
 from socials.serializers import *
 from django.db.models import Q
 
-
 class Command(BaseCommand):
     def handle(self, *args, **kwargs):
         # Put your cron job logic here
