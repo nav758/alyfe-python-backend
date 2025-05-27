@@ -24,7 +24,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     @database_sync_to_async
     def get_user_chatrooms(self, user):
         # blocked_users = BlockList.objects.filter(blocker_id=user.id).values_list('blocked_id')
-        return list(ChatRoom.objects.filter(Q(is_group_chat=True) | (Q(is_group_chat=False))))
+        return list(ChatRoom.objects.filter(Q(is_group_chat=True) | (Q(is_group_chat=False)) & Q(participants=user)))
 
     async def connect(self):
         self.user = self.scope['user']
@@ -42,7 +42,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # deleted_entries = await database_sync_to_async(lambda: Message.objects.all().delete())()
 
             self.user_rooms = await self.get_user_chatrooms(self.user)
-            print("Rooms : ", self.user_rooms)
+            print("Rooms : ", self.user_rooms, self.channel_layer, self.channel_name)
             
             # Exclude that room in which user blocks someone
             await asyncio.gather(*[
@@ -112,7 +112,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data):
         # print(text_data)
         text_data_json = json.loads(text_data)
-        # print("Data : ",text_data_json)
+        print("Data : ",text_data_json)
         user_ids = text_data_json.get('user_ids', [])
         chatroom_id = text_data_json.get('room_id', None)
         event_type = text_data_json.get('type', None)
@@ -153,6 +153,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if chatroom_id is None:
             # need user_ids here
             response = await self.get_or_create_conversation(user_ids)
+            print("Conversation response : ", response)
             if response["success"]:
                 chatroom_id = response["result"]['id']
             else:
@@ -190,6 +191,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             sender = text_data_json.get('sender', None)
             print("Acknowledgement sent to sender about message", message_status, sender)
             is_status = await self.handle_message_status(status=message_status, rooms=[chatroom_id], user_id=str(self.user.id))
+            print("Status : ",is_status)
             if is_status:
                 await self.channel_layer.group_send(
                     f"user_{sender}",
@@ -283,12 +285,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
             "media_type": media_type,
             "media_url": media_url,
         }
+        print("Calling message api")
         message_response = await self.send_message(message_data)
+        print("Message : ",message_response)
 
         # Generate temporary id for messages and delete them by using temp_id if message api fails otherwise don't touch anything
         temp_id = str(uuid.uuid4())
         # Send message here before api response and if response is False call delete_message event otherwise don't touch anything
         if message_response['success']:
+            print("Message : ",message_response['result'])
             # Don't send message and notification to that user who block you
             # Currently i broadcast the message means block user also get message in socket but i have to correct this
             await self.channel_layer.group_send(
@@ -296,6 +301,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 {
                     'type': 'chat_message',
                     'message': message,
+                    'message_id': message_response['result']['id'],
                     'message_type': message_type,
                     'media_type': media_type,
                     'media_url': media_url,
@@ -341,14 +347,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             #         for receiver_channel_name in receiver_channel_names
             #     ], return_exceptions=True)
             # Broadcast delete_message event in channel_group
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    "type": "delete_message",
-                    "temp_id": temp_id,
-                    "reason": "Message failed to deliver"
-                }
-            )
+            # await self.channel_layer.group_send(
+            #     self.room_group_name,
+            #     {
+            #         "type": "delete_message",
+            #         "temp_id": temp_id,
+            #         "reason": "Message failed to deliver"
+            #     }
+            # )
 
 
     async def handle_message_notification(self, sender_id, receiver_id):
@@ -393,30 +399,38 @@ class ChatConsumer(AsyncWebsocketConsumer):
     @database_sync_to_async
     def handle_message_status(self, status, rooms, user_id):
         user_uuid = UUID(str(user_id))
-        rooms = [
-            room.id if isinstance(room, ChatRoom) else str(room)
-            for room in rooms
-        ]
-        valid_rooms = []
-        rooms_qs = ChatRoom.objects.filter(id__in=rooms).prefetch_related(
-            Prefetch('participants', queryset=User.objects.only('id'))
+        # rooms = [
+        #     room.id if isinstance(room, ChatRoom) else str(room)
+        #     for room in rooms
+        # ]
+        # valid_rooms = []
+        # rooms_qs = ChatRoom.objects.filter(id__in=rooms).prefetch_related(
+        #     Prefetch('participants', queryset=User.objects.only('id'))
+        # )
+        # # blocked_senders = set(BlockList.objects.filter(blocker=user_id).values_list('blocked_id', flat=True))
+        # print("Change messages status", rooms_qs)
+        # for room in rooms_qs:
+        #     if room.is_group_chat:
+        #         valid_rooms.append(room)
+        #     else:
+        #         valid_rooms.append(room)
+        #         participant_ids = [uid for uid in room.participants.values_list('id', flat=True) if uid != user_id]
+        #         # if not blocked_senders.intersection(participant_ids):
+        #         #     valid_rooms.append(room)
+
+        rooms_ids = [str(room.id) if isinstance(room, ChatRoom) else str(room) for room in rooms]
+        messages = MessageDeliveryStatus.objects.filter(
+            message__room__id__in=rooms_ids, user=user_id
         )
-        # blocked_senders = set(BlockList.objects.filter(blocker=user_id).values_list('blocked_id', flat=True))
-        for room in rooms_qs:
-            if room.is_group_chat:
-                valid_rooms.append(room)
-            else:
-                participant_ids = [uid for uid in room.participants.values_list('id', flat=True) if uid != user_id]
-                # if not blocked_senders.intersection(participant_ids):
-                #     valid_rooms.append(room)
                 
-        messages = MessageDeliveryStatus.objects.filter(message__room__in=valid_rooms, user=user_uuid)
+        # messages = MessageDeliveryStatus.objects.filter(message__room__in=rooms_ids, user=user_uuid)
         if not messages.exists():
             return False  
         
         if status == "delivered":
             messages = messages.filter(delivered_at__isnull=True)
             messages = messages.update(delivered_at=timezone.now(), status='delivered')
+            print("Messages status changes successfully")
             return messages > 0
         elif status == "read":
             messages = messages.filter(read_at__isnull=True)
@@ -436,8 +450,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def send_message(self, message_data):
 
         async with httpx.AsyncClient() as client:
-            try:
-                
+            # try:
+                print("Calling message api")
                 data = message_data
                 headers = dict(self.headers) 
                 
@@ -447,20 +461,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/message/', json=data, headers=headers)
+                response = await client.post('http://localhost:8000/api/v1/message/', json=data, headers=headers, timeout=30.0)
 
                 api_data = response.json()
                 return api_data  
 
-            except httpx.RequestError as e:
-                return {
-                    'success': False,
-                    'status': 500,
-                    'result': {},
-                    'message': "Something went wrong in websocket",
-                    'error': "Something went wrong in websocket",
-                    'time': time.time()*1000,
-                }
+            # except httpx.RequestError as e:
+            #     return {
+            #         'success': False,
+            #         'status': 500,
+            #         'result': {},
+            #         'message': "Something went wrong in websocket",
+            #         'error': "Something went wrong in websocket",
+            #         'time': time.time()*1000,
+            #     }
 
     async def typing(self, event):
     # Notify all users in the conversation group that someone is typing
@@ -474,6 +488,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def chat_message(self, event):
         message = event['message']
+        message_id = event['message_id']
         message_type = event['message_type']
         media_url = event['media_url']
         sender = event['sender']
@@ -482,6 +497,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         await self.send(text_data=json.dumps({
             'type': "new_message",
             'message': message,
+            'message_id': message_id,
             'message_type': message_type,
             'media_url': media_url,
             'sender' : sender,
@@ -502,7 +518,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/conversation/', json=data, headers=headers)
+                response = await client.post('http://localhost:8000/api/v1/conversation/', json=data, headers=headers, timeout=30.0)
 
                 print("Data : ", response)
                 api_data = response.json()
