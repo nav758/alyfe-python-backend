@@ -1800,7 +1800,7 @@ class MessageForMeView(APIView):
 class MessageForMeByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
     permission_classes = [IsUserAlive]
-
+    
     def get(self, request, id):
         try:
             user = request.cur_user
