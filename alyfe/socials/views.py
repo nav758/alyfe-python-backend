@@ -1225,10 +1225,13 @@ class MessageView(APIView):
 
                     item["receivers"] = message_receiver_serializer.data
 
-                    item.pop("on_date", None)
-                    item.pop("sender_id", None)
+                    
                     # item.pop('media_url', None)
+                else:
+                    item["receivers"] = []
 
+                item.pop("on_date", None)
+                item.pop("sender_id", None)
             # pagination_metadata = {
             # 'page_size': page_size,
             # 'next_page': page.has_next(),

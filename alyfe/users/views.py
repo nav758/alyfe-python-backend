@@ -105,6 +105,7 @@ class UserRegisterView(APIView):
                 device_id = data.get("device_id", None)
                 device_type = data.get("device_type", None)
                 os = data.get("os", None)
+                
 
                 required_fields = {
                     "Email": email,
@@ -285,6 +286,7 @@ class UserRegisterView(APIView):
                         "createdAt": user.created_at,
                         "updatedAt": user.updated_at,
                         "deletedAt": user.deleted_at,
+                        "is_alive": user.is_alive,
                         "access_token": tokens.get("access_token"),
                         "refresh_token": tokens.get("refresh_token"),
                     }
