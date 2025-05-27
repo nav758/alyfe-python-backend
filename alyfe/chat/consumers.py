@@ -23,8 +23,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def get_user_chatrooms(self, user):
-        # blocked_users = BlockList.objects.filter(blocker_id=user.id).values_list('blocked_id')
-        return list(ChatRoom.objects.filter(Q(is_group_chat=True) | (Q(is_group_chat=False)) & Q(participants=user)))
+        return list(ChatRoom.objects.filter(Q(participants=user)))
 
     async def connect(self):
         print("Websocket connection connecting...")

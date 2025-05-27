@@ -11,9 +11,8 @@ from django.db.models import Q, Count, Prefetch
 from collections import defaultdict
 from django.db import transaction
 from django.core.exceptions import ValidationError
-from django.core.paginator import Paginator
 import math
-
+from django.core.paginator import Paginator, EmptyPage
 
 class ChatRoomView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -162,18 +161,14 @@ class MessageView(APIView):
         # try:
             user = request.cur_user
             conversation_id = request.query_params.get('conversation_id', None)
+            page_number = request.query_params.get("page", 1)
+            page_size = int(request.query_params.get("page_size", 10))
 
             required_fields = {"ChatRoom id": conversation_id
                                }
             
             if conversation_id is None:
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="ChatRoom id can't be empty or null", error="ChatRoom id can't be empty or null")
-
-            participants = ChatRoom.objects.get(id=conversation_id).participants.all()
-
-            # Validation to not show messages to user if they blocked ( show different messages to blocker and blocked user )
-            # if (BlockList.objects.filter(blocker=user, blocked=participants[1] if participants[0]==user else participants[0]) or BlockList.objects.filter(blocked=user, blocker=participants[1] if participants[0]==user else participants[0])):
-            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User blocked you. Can't see conversation", error="User blocked you. Can't see conversation")
 
             if (validation_response := CheckValidations.check_missing_fields(required_fields=required_fields)):
                 return validation_response
@@ -193,20 +188,13 @@ class MessageView(APIView):
                 )
             ).annotate(date=TruncDate('created_at'))
 
-            page_number = int(request.GET.get(
-                'page')) if request.GET.get('page') else 1
-            total_count = int(len(messages))
-            limit = int(request.GET.get('limit')
-                        ) if request.GET.get('limit') else 10
-            messages_list_data = []
-            if not (page_number <= 0 or page_number > math.ceil(total_count/limit)):
-                paginator = Paginator(messages, limit)
-                page_obj = paginator.get_page(page_number)
-                messages_list_data = list(page_obj.object_list)
+            paginator = Paginator(messages, page_size)
+            page = paginator.get_page(page_number)
 
             grouped_data = defaultdict(lambda: {})
 
-            for message in messages_list_data:
+            print("Length : ",len(page))
+            for message in page:
                 message_data = {
                     'id': message.id,
                     'message': message.message,
@@ -229,6 +217,7 @@ class MessageView(APIView):
                             'id': status.user.id,
                             'delivered_at': status.delivered_at,
                             'read_at': status.read_at,
+                            'status': status.status,
                         }
                         for status in message.delivery_statuses
                     ],
@@ -239,7 +228,11 @@ class MessageView(APIView):
                     grouped_data[date] = []
                 grouped_data[date].append(message_data)
 
-            return json_response(status_code=status.HTTP_200_OK, result={"data":grouped_data,"count":total_count}, message="Messages list fetched successfully")
+            return json_response(status_code=status.HTTP_200_OK, result={
+                "rows": grouped_data,
+                "total_pages": paginator.num_pages,
+                "total_items": paginator.count,
+                "current_page": page.number,}, message="Messages list fetched successfully")
         
         # except ChatRoom.DoesNotExist:
         #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Room id does not exist", error="Room id does not exist")
