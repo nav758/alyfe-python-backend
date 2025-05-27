@@ -27,6 +27,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         return list(ChatRoom.objects.filter(Q(is_group_chat=True) | (Q(is_group_chat=False)) & Q(participants=user)))
 
     async def connect(self):
+        print("Websocket connection connecting...")
         self.user = self.scope['user']
         query_params = parse_qs(self.scope['query_string'].decode('utf-8'))
         token = query_params.get('token', [None])[0]  
@@ -35,8 +36,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
             "authorization":token,
             "x-api-key":api_key,
         }
-        
+        print("Connecting : ", self.user)
         await self.accept()
+        print("Connected : ", self.user)
         try:
             # deleted_entries = await database_sync_to_async(lambda: ChatRoom.objects.all().delete())()
             # deleted_entries = await database_sync_to_async(lambda: Message.objects.all().delete())()
