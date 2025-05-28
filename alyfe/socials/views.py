@@ -290,6 +290,7 @@ class ReceivedMessagesView(APIView):
                         "scheduled_date_time": message["scheduled_date_time"],
                         "is_downloadable": message["is_downloadable"],
                         "created_at": message["created_at"],
+                        "receivers": [],
                         
                     })
                 
@@ -335,9 +336,8 @@ class SentMessagesView(APIView):
                     message="Receiver ID is required",
                     error="Receiver ID is required",
                 )
-            print("user_id", user.id)
-            print("sender_id", sender_id)
-            # Get shared messages through MessageReceivers
+
+            # Get sent messages
             sent_messages = Messages.objects.filter(
                 Q(
                     sender_id=user.id,
@@ -345,66 +345,86 @@ class SentMessagesView(APIView):
                         receiver_id=sender_id
                     ).values_list("message_id", flat=True),
                 )
- 
-
             ).order_by("-created_at")
-            
-            
-            
-            response_data = []
-            for message in sent_messages:
-                receiver = User.objects.filter(id=sender_id).first()
-                if receiver:
-                    response_data.append({
-                        "id": message.id,
-                        "desc": message.desc,
-                        "title": message.title,
-                        "is_downloadable": message.is_downloadable,
-                        "upon_passing": message.upon_passing,
-                        "scheduled_date_time": message.scheduled_date_time,
-                        "event_type": message.event_type,
-                        "media_url": message.media_url,
-                        "message_type": message.message_type,
-                        "music_track": message.music_track,
-                        "receiver_id": receiver.id,
-                        "receiver_fullname": receiver.fullname,
-                        "receiver_profile_pic_url": receiver.profile_pic_url,
-                        "created_at": message.created_at
-                    })
-                    
-            
+
             if not sent_messages.exists():
                 result_data = {
                     "rows": [],
                     "total_pages": 0,
                     "total_items": 0,
-                    "current_page": 0,
+                    "current_page": 1,
                 }
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
                     message="No messages found",
-                    result=response_data,
+                    result=result_data,
                 )
 
+            # Apply pagination
             paginator = Paginator(sent_messages, page_size)
-            page = paginator.get_page(page_number)
+            try:
+                current_page = paginator.page(page_number)
+            except EmptyPage:
+                current_page = paginator.page(paginator.num_pages)
 
-            
-
-            result_data = {
-                "rows": response_data,
+            response_data = {
+                "rows": [],
                 "total_pages": paginator.num_pages,
                 "total_items": paginator.count,
-                "current_page": page.number,
+                "current_page": current_page.number,
             }
+
+            # Process messages
+            for message in current_page:
+                receivers = MessageReceivers.objects.filter(message_id=message.id)
+                receivers_data = []
+
+                if receivers.exists():
+                    for receiver in receivers:
+                        try:
+                            receiver_user = User.objects.get(id=receiver.receiver_id.id)
+                            family_relation = FamilyMember.objects.filter(
+                                Q(sender_id=message.sender_id.id, receiver_id=receiver_user.id) |
+                                Q(receiver_id=message.sender_id.id, sender_id=receiver_user.id)
+                            ).first()
+
+                            receivers_data.append({
+                                "id": str(receiver.id),
+                                "fullname": receiver_user.fullname,
+                                "profile_pic_url": receiver_user.profile_pic_url,
+                                "receiver_id": str(receiver_user.id),
+                                "relation": family_relation.receiver_relation if family_relation else None,
+                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
+                                "message_id": str(message.id)
+                            })
+                        except User.DoesNotExist:
+                            continue
+
+                response_data["rows"].append({
+                    "id": str(message.id),
+                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "title": message.title,
+                    "desc": message.desc,
+                    "event_type": message.event_type,
+                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
+                    "message_type": message.message_type,
+                    "music_track": message.music_track,
+                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
+                    "is_downloadable": message.is_downloadable,
+                    "receivers": receivers_data,
+                    "sender_id": str(message.sender_id.id),
+                    "sender_fullname": message.sender_id.fullname,
+                    "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                })
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Messages fetched successfully",
-                result=result_data,
+                result=response_data,
             )
+
         except Exception as e:
             return json_response(
                 success=False,
@@ -1145,7 +1165,6 @@ class MessageView(APIView):
     def get(self, request):
         try:
             user = request.cur_user
-
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 20))
 
@@ -1158,7 +1177,6 @@ class MessageView(APIView):
                     "total_items": 0,
                     "current_page": 0,
                 }
-
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
@@ -1169,77 +1187,55 @@ class MessageView(APIView):
 
             paginator = Paginator(message, page_size)
             page = paginator.get_page(page_number)
-
             message_serializer = MessageSerializer(page, many=True)
 
+            response_data = []
             for item in message_serializer.data:
+                message_receivers = MessageReceivers.objects.filter(message_id=item["id"])
+                receivers_data = []
 
-                message_receiver = MessageReceivers.objects.filter(
-                    message_id=item["id"]
-                )
-
-                if message_receiver:
-                    message_receiver_serializer = MessageReceiversSerializer(
-                        message_receiver, many=True
-                    )
-
-                    for receiver in message_receiver_serializer.data:
-                        receiver_id = receiver["receiver_id"]
-                        if not receiver_id:
-                            return json_response(
-                                success=False,
-                                status_code=status.HTTP_400_BAD_REQUEST,
-                                message="receiver_id is missing",
-                                error="receiver_id is missing",
-                            )
-
+                if message_receivers:
+                    for receiver in message_receivers:
                         try:
-                            receiver_user = User.objects.get(id=receiver_id)
-                        except User.DoesNotExist:
-                            return json_response(
-                                success=False,
-                                status_code=status.HTTP_404_NOT_FOUND,
-                                message=SocialConst.RECEIVER_NOT_FOUND,
-                                error=SocialConst.RECEIVER_NOT_FOUND,
-                            )
-
-                        try:
-                            member = FamilyMember.objects.filter(
-                                Q(sender_id=user.id, receiver_mail=receiver_user.email)
-                                | Q(
-                                    sender_id=receiver_user.id, receiver_mail=user.email
-                                )
+                            receiver_user = User.objects.get(id=receiver.receiver_id.id)
+                            family_relation = FamilyMember.objects.filter(
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email) |
+                                Q(sender_id=receiver_user.id, receiver_mail=user.email)
                             ).first()
-                        except FamilyMember.DoesNotExist:
-                            return json_response(
-                                success=False,
-                                status_code=status.HTTP_404_NOT_FOUND,
-                                message=SocialConst.RELATION_NOT_FOUND,
-                                error=SocialConst.RELATION_NOT_FOUND,
-                            )
 
-                        receiver["profile_pic_url"] = receiver_user.profile_pic_url
-                        receiver["fullname"] = receiver_user.fullname
-                        receiver["relation"] = member.receiver_relation
-                        receiver.pop("receiver_mail", None)
+                            receivers_data.append({
+                                "id": str(receiver.id),
+                                "fullname": receiver_user.fullname,
+                                "profile_pic_url": receiver_user.profile_pic_url,
+                                "receiver_id": str(receiver_user.id),
+                                "relation": family_relation.receiver_relation if family_relation else None,
+                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
+                                "message_id": str(item["id"])
+                            })
+                        except User.DoesNotExist:
+                            continue
 
-                    item["receivers"] = message_receiver_serializer.data
-
-                    
-                    # item.pop('media_url', None)
-                else:
-                    item["receivers"] = []
-
-                item.pop("on_date", None)
-                item.pop("sender_id", None)
-            # pagination_metadata = {
-            # 'page_size': page_size,
-            # 'next_page': page.has_next(),
-            # 'previous_page': page.has_previous()
-            # }
+                sender = User.objects.get(id=item["sender_id"])
+                formatted_message = {
+                    "id": str(item["id"]),
+                    "created_at": item["created_at"],
+                    "title": item["title"],
+                    "desc": item["desc"],
+                    "event_type": item["event_type"],
+                    "media_url": item["media_url"] or [{"extension": "", "media_url": ""}],
+                    "message_type": item["message_type"],
+                    "music_track": item["music_track"],
+                    "scheduled_date_time": item["scheduled_date_time"],
+                    "is_downloadable": item["is_downloadable"],
+                    "receivers": receivers_data,
+                    "sender_id": str(sender.id),
+                    "sender_fullname": sender.fullname,
+                    "sender_profile_pic_url": sender.profile_pic_url,
+                }
+                response_data.append(formatted_message)
 
             result_data = {
-                "rows": message_serializer.data,
+                "rows": response_data,
                 "total_pages": paginator.num_pages,
                 "total_items": paginator.count,
                 "current_page": page.number,
@@ -1248,9 +1244,8 @@ class MessageView(APIView):
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
-                message="messages fetched",
+                message="Messages fetched successfully",
                 result=result_data,
-                # pagination = pagination_metadata
             )
 
         except Exception as e:
@@ -1501,7 +1496,7 @@ class MessageViewById(APIView):
             user = request.cur_user
             try:
                 message = Messages.objects.get(pk=id)
-            except:
+            except Messages.DoesNotExist:
                 return json_response(
                     success=False,
                     status_code=status.HTTP_404_NOT_FOUND,
@@ -1510,68 +1505,75 @@ class MessageViewById(APIView):
                 )
 
             message_serializer = MessageSerializer(message)
+            message_data = message_serializer.data
 
-            message_receiver = MessageReceivers.objects.filter(message_id=message.id)
+            # Get message receivers
+            receivers = MessageReceivers.objects.filter(message_id=message.id)
+            receivers_data = []
 
-            if message_receiver:
+            if message.sender_id.id == user.id:
+                # Current user is sender
+                if receivers.exists():
+                    for receiver in receivers:
+                        try:
+                            receiver_user = User.objects.get(id=receiver.receiver_id.id)
+                            family_relation = FamilyMember.objects.filter(
+                                Q(sender_id=message.sender_id.id, receiver_id=receiver_user.id) |
+                                Q(receiver_id=message.sender_id.id, sender_id=receiver_user.id)
+                            ).first()
 
-                message_receiver_serializer = MessageReceiversSerializer(
-                    message_receiver, many=True
-                )
+                            receivers_data.append({
+                                "id": str(receiver.id),
+                                "fullname": receiver_user.fullname,
+                                "profile_pic_url": receiver_user.profile_pic_url,
+                                "receiver_id": str(receiver_user.id),
+                                "relation": family_relation.receiver_relation if family_relation else None,
+                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
+                                "message_id": str(message.id)
+                            })
+                        except User.DoesNotExist:
+                            continue
 
-                for receiver in message_receiver_serializer.data:
-                    receiver_id = receiver["receiver_id"]
-                    if not receiver_id:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message=SocialConst.RECEIVER_NOT_FOUND,
-                            error=SocialConst.RECEIVER_NOT_FOUND,
-                        )
-
-                    try:
-                        receiver_user = User.objects.get(id=receiver_id)
-                    except User.DoesNotExist:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message=SocialConst.MEMBER_NOT_FOUND,
-                            error=SocialConst.MEMBER_NOT_FOUND,
-                        )
-
-                    try:
-                        member = FamilyMember.objects.filter(
-                            Q(sender_id=user.id, receiver_mail=receiver_user.email)
-                            | Q(sender_id=receiver_user.id, receiver_mail=user.email)
-                        ).first()
-                    except FamilyMember.DoesNotExist:
-                        return json_response(
-                            success=False,
-                            status_code=status.HTTP_404_NOT_FOUND,
-                            message=SocialConst.RELATION_NOT_FOUND,
-                            error=SocialConst.RELATION_NOT_FOUND,
-                        )
-
-                    receiver["profile_pic_url"] = receiver_user.profile_pic_url
-                    receiver["fullname"] = receiver_user.fullname
-                    receiver["relation"] = member.receiver_relation
-                    receiver.pop("receiver_mail", None)
-
-                message_data = message_serializer.data
-                message_data["receivers"] = message_receiver_serializer.data
-
-                return json_response(
-                    success=True,
-                    status_code=status.HTTP_200_OK,
-                    message=SocialConst.MESSAGE_FETCHED,
-                    result=message_data,
-                )
+                response_data = {
+                    "id": str(message.id),
+                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "title": message.title,
+                    "desc": message.desc,
+                    "event_type": message.event_type,
+                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
+                    "message_type": message.message_type,
+                    "music_track": message.music_track,
+                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
+                    "is_downloadable": message.is_downloadable,
+                    "receivers": receivers_data,
+                    "sender_id": str(message.sender_id.id),
+                    "sender_fullname": message.sender_id.fullname,
+                    "sender_profile_pic_url": message.sender_id.profile_pic_url
+                }
+            else:
+                # Current user is receiver
+                response_data = {
+                    "id": str(message.id),
+                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "title": message.title,
+                    "desc": message.desc,
+                    "event_type": message.event_type,
+                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
+                    "message_type": message.message_type,
+                    "music_track": message.music_track,
+                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
+                    "is_downloadable": message.is_downloadable,
+                    "receivers": [],
+                    "sender_id": str(message.sender_id.id),
+                    "sender_fullname": message.sender_id.fullname,
+                    "sender_profile_pic_url": message.sender_id.profile_pic_url
+                }
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.MESSAGE_FETCHED,
-                result=message_serializer.data,
+                result=response_data
             )
 
         except Exception as e:
@@ -1579,8 +1581,9 @@ class MessageViewById(APIView):
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e),
+                error=str(e)
             )
+
 
     def patch(self, request, id):
         try:
@@ -1771,6 +1774,7 @@ class MessageForMeView(APIView):
 
                 message["sender_fullname"] = sender.fullname
                 message["sender_profile_pic_url"] = sender.profile_pic_url
+                message["receivers"] = []
                 # message["relation"] = member.relation
                 message.pop("on_date")
 
@@ -1846,6 +1850,7 @@ class MessageForMeByIdView(APIView):
             message_data = message_serializer.data
             message_data["sender_fullname"] = sender.fullname
             message_data["sender_profile_pic_url"] = sender.profile_pic_url
+            message_data["receivers"] = []
             message_data.pop("on_date", None)
             print("message_data", message_data)
             return json_response(
