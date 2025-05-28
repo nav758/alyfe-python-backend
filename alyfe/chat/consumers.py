@@ -2,7 +2,7 @@
 from channels.generic.websocket import AsyncWebsocketConsumer
 import json
 from channels.db import database_sync_to_async
-from chat.models import ChatRoom, MessageDeliveryStatus, ChatMessage
+from chat.models import ChatRoom, MessageDeliveryStatus, ChatMessage, MessageMedia
 from users.models import User
 import httpx
 import time
@@ -294,7 +294,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
         temp_id = str(uuid.uuid4())
         # Send message here before api response and if response is False call delete_message event otherwise don't touch anything
         if message_response['success']:
-            print("Message : ",message_response['result'])
+            # print("Message : ",message_response['result'])
+            message_media = await database_sync_to_async(lambda: list(MessageMedia.objects.filter(message_id=message_response['result']['id'])))()
+            message_media = [
+                {
+                    'id': str(media.id),
+                    'media_url': media.media_url,
+                    'media_type': media.media_type,
+                }
+                for media in message_media
+            ]
             # Don't send message and notification to that user who block you
             # Currently i broadcast the message means block user also get message in socket but i have to correct this
             await self.channel_layer.group_send(
@@ -305,9 +314,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'message_id': message_response['result']['id'],
                     'message_type': message_type,
                     'media_type': media_type,
-                    'media_url': media_url,
-                    'sender' : str(self.user.id),
-                    'temp_id': temp_id,
+                    'message_media': message_media,
+                    'sender' : self.user,
+                    'created_at': message_response['result']['created_at'],
                     'room_id': chatroom_id,
                 }
             )
@@ -491,18 +500,24 @@ class ChatConsumer(AsyncWebsocketConsumer):
         message = event['message']
         message_id = event['message_id']
         message_type = event['message_type']
-        media_url = event['media_url']
+        message_media = event['message_media']
         sender = event['sender']
         room_id = event['room_id']
+        created_at = event['created_at']
 
         await self.send(text_data=json.dumps({
             'type': "new_message",
+            'id': message_id,
             'message': message,
-            'message_id': message_id,
             'message_type': message_type,
-            'media_url': media_url,
-            'sender' : sender,
+            'sender' : {
+                "id": str(sender.id),
+                "name": sender.fullname,
+                "profile_pic_url": sender.profile_pic_url,
+            },
+            'message_media': message_media,
             'room_id': room_id,
+            'created_at': created_at,
         }))
     
     async def get_or_create_conversation(self, user_ids):

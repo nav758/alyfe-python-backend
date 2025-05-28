@@ -1,9 +1,9 @@
 from rest_framework import status
 from rest_framework.views import APIView
 from .models import ChatRoom, ChatMessage, MessageDeliveryStatus, ChatParticipant, MessageMedia
-from users.models import User
+from users.models import User, Guardians
 from .serializers import ChatRoomSerializer, MessageSerializer
-from middleware.authenticate import APIKeyAuthentication, TokenAuthentication
+from middleware.authenticate import APIKeyAuthentication, TokenAuthentication, IsUserAlive
 from utils.utilities import json_response, CheckValidations
 from utils.constantsMessages import ErrorConst, UserErrorConst
 from django.db.models.functions import TruncDate
@@ -13,6 +13,9 @@ from django.db import transaction
 from django.core.exceptions import ValidationError
 import math
 from django.core.paginator import Paginator, EmptyPage
+from socials.models import FamilyMember
+from socials.serializers import FamilyMemberSerializer
+from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
 
 class ChatRoomView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
@@ -199,18 +202,18 @@ class MessageView(APIView):
                     'id': message.id,
                     'message': message.message,
                     'message_type': message.message_type,
-                    **({'message_media': [
+                    'message_media': [
                         {
                             'id': media.id,
                             'media_url': media.media_url,
                             'media_type': media.media_type,
                         }
                         for media in message.messages_media.all()
-                    ]} if message.messages_media.all() else {}),
+                    ],
                     'sender': {
                         'id': message.sender.id,
                         'name': message.sender.fullname,
-                        'phone_no': message.sender.phone_no,
+                        'profile_pic_url': message.sender.profile_pic_url,
                     },
                     'receivers_status': [
                         {
@@ -221,6 +224,7 @@ class MessageView(APIView):
                         }
                         for status in message.delivery_statuses
                     ],
+                    'room_id': conversation_id,
                     'created_at': message.created_at,
                 }
                 date = message.date.strftime("%Y-%m-%d")
@@ -250,14 +254,6 @@ class MessageView(APIView):
             media_url = data.get('media_url', None)
             media_type = data.get('media_type', "text")
             users = data.get('users', None)
-
-            # print("Message Users : ", media_url)
-
-            # if BlockList.objects.filter(blocker=sender.id, blocked=users[1] if users[0]==str(sender.id) else users[0]).first():
-            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't sent message to a blocked user", error="Can't sent message to a blocked user")
-            
-            # if BlockList.objects.filter(blocked=sender.id, blocker=users[1] if users[0]==str(sender.id) else users[0]).first():
-            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Can't sent message. You are blocked by him", error="Can't sent message. You are blocked by him")
 
             if not User.objects.filter(id=sender.id).exists():
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User does not exist", error="User does not exist")
@@ -305,14 +301,14 @@ class MessageView(APIView):
                         room, data={'last_message': message_serializer.data['id']}, partial=True)
                     if room_serializer.is_valid():
                         room_serializer.save()
-                        response_data = {
-                            'id': message_serializer.data['id'],
-                            'sender': message_serializer.data['sender'],
-                            'chatroom': message_serializer.data['room'],
-                            'message': message_serializer.data['message'],
-                        }
+                        # response_data = {
+                        #     'id': message_serializer.data['id'],
+                        #     'sender': message_serializer.data['sender'],
+                        #     'chatroom': message_serializer.data['room'],
+                        #     'message': message_serializer.data['message'],
+                        # }
                         # jbjshd
-                        return json_response(status_code=status.HTTP_201_CREATED, result=response_data, message="ChatRoom registered successfully")
+                        return json_response(status_code=status.HTTP_201_CREATED, result=message_serializer.data, message="ChatRoom registered successfully")
                     else:
                         return json_response(success=False, message="Last Message not save properly in conversation", error=message_serializer.errors, result={}, status_code=status.HTTP_400_BAD_REQUEST)
                 else:
@@ -320,6 +316,160 @@ class MessageView(APIView):
 
         # except Exception as e:
         #     return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+
+
+class ChatMembersView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+    permission_classes = [IsUserAlive]
+
+    def get(self, request):
+        try:
+            user = request.cur_user
+            user_name = request.query_params.get('name',None)
+
+            # Fetch members where the user is the sender
+            sent_members_queryset = FamilyMember.objects.filter(sender_id=user.id, status="accepted")
+
+            # Fetch members where the user is the receiver
+            received_members_queryset = FamilyMember.objects.filter(
+                receiver_mail=user.email, status="accepted"
+            )
+
+            if user_name:
+                sent_members_queryset = sent_members_queryset.filter(receiver_id__fullname__icontains=user_name)
+                received_members_queryset = sent_members_queryset.filter(sender_id__fullname__icontains=user_name)
+
+            # Combine both querysets
+            combined_queryset = sent_members_queryset | received_members_queryset
+            combined_queryset_response = [
+                relation for relation in combined_queryset
+                if ChatRoom.objects.filter(
+                    participants=relation.sender_id
+                ).filter(
+                    participants=relation.receiver_id
+                ).exists()
+            ]
+                    
+            if not combined_queryset.exists():
+                return json_response(
+                    success=True,
+                    status_code=status.HTTP_200_OK,
+                    message=SocialConst.FAMILY_MEMBERS_NOT_FOUND,
+                    result=[],
+                )
+
+            # Serialize the combined queryset
+            member_serializer = FamilyMemberSerializer(combined_queryset_response, many=True)
+            member_data = member_serializer.data
+            print(member_data)
+
+            # Fetch user details for the sender and receiver emails
+            sender_ids = [
+                member["sender_id"] for member in member_data if member["sender_id"]
+            ]
+            senders = User.objects.filter(
+                id__in=sender_ids, status="active", deleted_at=None
+            )
+            sender_dict = {sender.id: sender for sender in senders}
+
+            enriched_member_data = []
+
+            for member in member_data:
+                sender_id = member.get("sender_id")
+                receiver_mail = member.get("receiver_mail")
+                member_obj = {}
+
+                # If the current user is the receiver
+                if receiver_mail == user.email:
+                    sender = sender_dict.get(sender_id)
+
+                    guardian = False
+                    is_guardian = False
+                    try:
+                        Guardians.objects.get(user_id=user.id, guardian_id=sender_id)
+                        guardian = True
+
+                    except Guardians.DoesNotExist:
+                        pass
+                    try:
+                        Guardians.objects.get(user_id=sender_id, guardian_id=user.id)
+                        is_guardian = True
+                    except Guardians.DoesNotExist:
+                        pass
+
+                    if sender:
+                        member_obj["id"] = member["id"]
+                        member_obj["relation"] = (
+                            member["receiver_relation"]
+                            if member["receiver_relation"]
+                            else ""
+                        )
+                        member_obj["profile_pic_url"] = sender.profile_pic_url
+                        member_obj["fullname"] = sender.fullname
+                        member_obj["user_id"] = sender.id
+                        member_obj["status"] = member["status"]
+                        member_obj["receiver_id"] = sender.id
+                        member_obj["custom_relation"] = (
+                            member["receiver_relation"]
+                            if member["receiver_relation"]
+                            else None
+                        )
+                        member_obj["guardian"] = guardian
+                        member_obj["is_guardian"] = is_guardian
+
+                # If the current user is the sender
+                if sender_id == user.id:
+                    receiver = User.objects.filter(email=receiver_mail).first()
+                    if receiver:
+                        guardian = False
+                        is_guardian = False
+                        try:
+                            Guardians.objects.get(
+                                user_id=user.id, guardian_id=receiver.id
+                            )
+                            guardian = True
+
+                        except Guardians.DoesNotExist:
+                            pass
+                        try:
+                            Guardians.objects.get(
+                                user_id=receiver.id, guardian_id=user.id
+                            )
+                            is_guardian = True
+                        except Guardians.DoesNotExist:
+                            pass
+                        member_obj["id"] = member["id"]
+                        member_obj["fullname"] = receiver.fullname
+                        member_obj["profile_pic_url"] = receiver.profile_pic_url
+                        member_obj["relation"] = member["sender_relation"]
+                        member_obj["user_id"] = receiver.id
+                        member_obj["status"] = member["status"]
+                        member_obj["receiver_id"] = receiver.id if receiver else None
+                        member_obj["custom_relation"] = (
+                            member["sender_relation"]
+                            if member["sender_relation"]
+                            else None
+                        )
+                        member_obj["guardian"] = guardian
+                        member_obj["is_guardian"] = is_guardian
+
+                if member_obj:
+                    enriched_member_data.append(member_obj)
+
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="Chat members fetched successfully",
+                result=enriched_member_data,
+            )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
 
 
 
