@@ -471,7 +471,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/message/', json=data, headers=headers, timeout=30.0)
+                response = await client.post('http://localhost:8000/api/v1/chat/message/', json=data, headers=headers, timeout=30.0)
 
                 api_data = response.json()
                 return api_data  
@@ -534,7 +534,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/conversation/', json=data, headers=headers, timeout=30.0)
+                response = await client.post('http://localhost:8000/api/v1/chat/conversation/', json=data, headers=headers, timeout=30.0)
 
                 print("Data : ", response)
                 api_data = response.json()
