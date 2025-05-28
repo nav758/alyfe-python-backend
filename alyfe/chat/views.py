@@ -201,15 +201,6 @@ class MessageView(APIView):
                 message_data = {
                     'id': message.id,
                     'message': message.message,
-                    'message_type': message.message_type,
-                    'message_media': [
-                        {
-                            'id': media.id,
-                            'media_url': media.media_url,
-                            'media_type': media.media_type,
-                        }
-                        for media in message.messages_media.all()
-                    ],
                     'sender': {
                         'id': message.sender.id,
                         'name': message.sender.fullname,
@@ -308,7 +299,7 @@ class MessageView(APIView):
                         #     'message': message_serializer.data['message'],
                         # }
                         # jbjshd
-                        return json_response(status_code=status.HTTP_201_CREATED, result=message_serializer.data, message="ChatRoom registered successfully")
+                        return json_response(status_code=status.HTTP_201_CREATED, result=message_serializer.data, message="Message saved successfully")
                     else:
                         return json_response(success=False, message="Last Message not save properly in conversation", error=message_serializer.errors, result={}, status_code=status.HTTP_400_BAD_REQUEST)
                 else:
