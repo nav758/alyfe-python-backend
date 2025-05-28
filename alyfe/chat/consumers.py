@@ -499,8 +499,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def chat_message(self, event):
         message = event['message']
         message_id = event['message_id']
-        message_type = event['message_type']
-        message_media = event['message_media']
+        # message_type = event['message_type']
+        # message_media = event['message_media']
         sender = event['sender']
         room_id = event['room_id']
         created_at = event['created_at']
@@ -509,13 +509,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'type': "new_message",
             'id': message_id,
             'message': message,
-            'message_type': message_type,
             'sender' : {
                 "id": str(sender.id),
                 "name": sender.fullname,
                 "profile_pic_url": sender.profile_pic_url,
             },
-            'message_media': message_media,
             'room_id': room_id,
             'created_at': created_at,
         }))
