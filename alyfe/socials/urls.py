@@ -15,7 +15,6 @@ urlpatterns = [
     path('notifications-count/', NotificationBatchView.as_view()),
     path('push/', push.as_view()),
     
-    
     path('invite-member/action/', MemberInviteActionView.as_view(), name='family-invite-action'),
     path('family-member/detail/', FamilyMemberDetailView.as_view(), name='family-member-detail'),
     path('family-member/relation/update/', UpdateRelationView.as_view(), name='update-family-relation'),

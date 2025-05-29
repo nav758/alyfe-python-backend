@@ -4,7 +4,11 @@ from rest_framework import status
 from utils.utilities import CheckValidations, json_response, format_date
 from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
 from django.core.mail import send_mail
-from middleware.authenticate import APIKeyAuthentication, TokenAuthentication, IsUserAlive
+from middleware.authenticate import (
+    APIKeyAuthentication,
+    TokenAuthentication,
+    IsUserAlive,
+)
 from .models import *
 from .serializers import *
 from django.db import transaction
@@ -16,11 +20,19 @@ from subscription_app.models import Subscriptions
 from users.models import Guardians
 from dateutil import parser
 from django.utils import timezone
+
 # from pushjack import APNSClient
 # from pushjack import APNSMessage
 # from pushjack import APNSClient, APNSMessage
 from utils.template import send_invite_template
 from django.db.models import Q
+import boto3
+from django.http import FileResponse, Http404
+from django.conf import settings
+import os
+import tempfile
+from moviepy.video.io import VideoFileClip
+import ffmpeg
 
 # Create your views here.
 
@@ -271,29 +283,29 @@ class ReceivedMessagesView(APIView):
             page = paginator.get_page(page_number)
 
             message_serializer = MessageSerializer(page, many=True)
-            
+
             response_data = []
             for message in message_serializer.data:
                 sender = User.objects.filter(id=message["sender_id"]).first()
                 if sender:
-                    response_data.append({
-                        "id": message["id"],
-                        "sender_id": message["sender_id"],
-                        "sender_fullname": sender.fullname,
-                        "sender_profile_pic_url": sender.profile_pic_url,
-                        "title": message["title"],
-                        "desc": message["desc"],
-                        "event_type": message["event_type"],
-                        "media_url": message["media_url"],
-                        "message_type": message["message_type"],
-                        "music_track": message["music_track"],
-                        "scheduled_date_time": message["scheduled_date_time"],
-                        "is_downloadable": message["is_downloadable"],
-                        "created_at": message["created_at"],
-                        "receivers": [],
-                        
-                    })
-                
+                    response_data.append(
+                        {
+                            "id": message["id"],
+                            "sender_id": message["sender_id"],
+                            "sender_fullname": sender.fullname,
+                            "sender_profile_pic_url": sender.profile_pic_url,
+                            "title": message["title"],
+                            "desc": message["desc"],
+                            "event_type": message["event_type"],
+                            "media_url": message["media_url"],
+                            "message_type": message["message_type"],
+                            "music_track": message["music_track"],
+                            "scheduled_date_time": message["scheduled_date_time"],
+                            "is_downloadable": message["is_downloadable"],
+                            "created_at": message["created_at"],
+                            "receivers": [],
+                        }
+                    )
 
             result_data = {
                 "rows": response_data,
@@ -385,38 +397,65 @@ class SentMessagesView(APIView):
                         try:
                             receiver_user = User.objects.get(id=receiver.receiver_id.id)
                             family_relation = FamilyMember.objects.filter(
-                                Q(sender_id=message.sender_id.id, receiver_id=receiver_user.id) |
-                                Q(receiver_id=message.sender_id.id, sender_id=receiver_user.id)
+                                Q(
+                                    sender_id=message.sender_id.id,
+                                    receiver_id=receiver_user.id,
+                                )
+                                | Q(
+                                    receiver_id=message.sender_id.id,
+                                    sender_id=receiver_user.id,
+                                )
                             ).first()
 
-                            receivers_data.append({
-                                "id": str(receiver.id),
-                                "fullname": receiver_user.fullname,
-                                "profile_pic_url": receiver_user.profile_pic_url,
-                                "receiver_id": str(receiver_user.id),
-                                "relation": family_relation.receiver_relation if family_relation else None,
-                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
-                                "message_id": str(message.id)
-                            })
+                            receivers_data.append(
+                                {
+                                    "id": str(receiver.id),
+                                    "fullname": receiver_user.fullname,
+                                    "profile_pic_url": receiver_user.profile_pic_url,
+                                    "receiver_id": str(receiver_user.id),
+                                    "relation": (
+                                        family_relation.receiver_relation
+                                        if family_relation
+                                        else None
+                                    ),
+                                    "created_at": (
+                                        receiver.created_at.isoformat()
+                                        if receiver.created_at
+                                        else None
+                                    ),
+                                    "message_id": str(message.id),
+                                }
+                            )
                         except User.DoesNotExist:
                             continue
 
-                response_data["rows"].append({
-                    "id": str(message.id),
-                    "created_at": message.created_at.isoformat() if message.created_at else None,
-                    "title": message.title,
-                    "desc": message.desc,
-                    "event_type": message.event_type,
-                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
-                    "message_type": message.message_type,
-                    "music_track": message.music_track,
-                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
-                    "is_downloadable": message.is_downloadable,
-                    "receivers": receivers_data,
-                    "sender_id": str(message.sender_id.id),
-                    "sender_fullname": message.sender_id.fullname,
-                    "sender_profile_pic_url": message.sender_id.profile_pic_url,
-                })
+                response_data["rows"].append(
+                    {
+                        "id": str(message.id),
+                        "created_at": (
+                            message.created_at.isoformat()
+                            if message.created_at
+                            else None
+                        ),
+                        "title": message.title,
+                        "desc": message.desc,
+                        "event_type": message.event_type,
+                        "media_url": message.media_url
+                        or [{"extension": "", "media_url": ""}],
+                        "message_type": message.message_type,
+                        "music_track": message.music_track,
+                        "scheduled_date_time": (
+                            message.scheduled_date_time.isoformat()
+                            if message.scheduled_date_time
+                            else None
+                        ),
+                        "is_downloadable": message.is_downloadable,
+                        "receivers": receivers_data,
+                        "sender_id": str(message.sender_id.id),
+                        "sender_fullname": message.sender_id.fullname,
+                        "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                    }
+                )
 
             return json_response(
                 success=True,
@@ -1035,11 +1074,15 @@ class MemberByIdView(APIView):
                     receiver = User.objects.get(email=receiver_email)
                     receiver_id = receiver.id
                     try:
-                        Guardians.objects.get(user_id=user.id, guardian_id=receiver_id).delete()
+                        Guardians.objects.get(
+                            user_id=user.id, guardian_id=receiver_id
+                        ).delete()
                     except Guardians.DoesNotExist:
                         pass
                     try:
-                        Guardians.objects.get(guardian_id=user.id, user_id=receiver_id).delete()
+                        Guardians.objects.get(
+                            guardian_id=user.id, user_id=receiver_id
+                        ).delete()
                     except Guardians.DoesNotExist:
                         pass
                 except User.DoesNotExist:
@@ -1058,7 +1101,7 @@ class MemberByIdView(APIView):
 
                 if message_receivers.exists():
                     message_receivers.delete()
-                    
+
                 massage_receiver = MessageReceivers.objects.filter(
                     message_id__sender_id=receiver_id, receiver_id=user.id
                 )
@@ -1066,11 +1109,15 @@ class MemberByIdView(APIView):
                 if massage_receiver.exists():
                     massage_receiver.delete()
                 try:
-                    Guardians.objects.get(user_id=user.id, guardian_id=receiver_id).delete()
+                    Guardians.objects.get(
+                        user_id=user.id, guardian_id=receiver_id
+                    ).delete()
                 except Guardians.DoesNotExist:
                     pass
                 try:
-                    Guardians.objects.get(guardian_id=user.id, user_id=receiver_id).delete()
+                    Guardians.objects.get(
+                        guardian_id=user.id, user_id=receiver_id
+                    ).delete()
                 except Guardians.DoesNotExist:
                     pass
             return json_response(
@@ -1191,7 +1238,9 @@ class MessageView(APIView):
 
             response_data = []
             for item in message_serializer.data:
-                message_receivers = MessageReceivers.objects.filter(message_id=item["id"])
+                message_receivers = MessageReceivers.objects.filter(
+                    message_id=item["id"]
+                )
                 receivers_data = []
 
                 if message_receivers:
@@ -1199,19 +1248,31 @@ class MessageView(APIView):
                         try:
                             receiver_user = User.objects.get(id=receiver.receiver_id.id)
                             family_relation = FamilyMember.objects.filter(
-                                Q(sender_id=user.id, receiver_mail=receiver_user.email) |
-                                Q(sender_id=receiver_user.id, receiver_mail=user.email)
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email)
+                                | Q(
+                                    sender_id=receiver_user.id, receiver_mail=user.email
+                                )
                             ).first()
 
-                            receivers_data.append({
-                                "id": str(receiver.id),
-                                "fullname": receiver_user.fullname,
-                                "profile_pic_url": receiver_user.profile_pic_url,
-                                "receiver_id": str(receiver_user.id),
-                                "relation": family_relation.receiver_relation if family_relation else None,
-                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
-                                "message_id": str(item["id"])
-                            })
+                            receivers_data.append(
+                                {
+                                    "id": str(receiver.id),
+                                    "fullname": receiver_user.fullname,
+                                    "profile_pic_url": receiver_user.profile_pic_url,
+                                    "receiver_id": str(receiver_user.id),
+                                    "relation": (
+                                        family_relation.receiver_relation
+                                        if family_relation
+                                        else None
+                                    ),
+                                    "created_at": (
+                                        receiver.created_at.isoformat()
+                                        if receiver.created_at
+                                        else None
+                                    ),
+                                    "message_id": str(item["id"]),
+                                }
+                            )
                         except User.DoesNotExist:
                             continue
 
@@ -1222,7 +1283,8 @@ class MessageView(APIView):
                     "title": item["title"],
                     "desc": item["desc"],
                     "event_type": item["event_type"],
-                    "media_url": item["media_url"] or [{"extension": "", "media_url": ""}],
+                    "media_url": item["media_url"]
+                    or [{"extension": "", "media_url": ""}],
                     "message_type": item["message_type"],
                     "music_track": item["music_track"],
                     "scheduled_date_time": item["scheduled_date_time"],
@@ -1275,7 +1337,7 @@ class MessageView(APIView):
                 on_date = request.data.get("on_date")
                 upon_passing = request.data.get("upon_passing", False)
                 message_receivers = request.data.get("message_receivers", None)
-                
+
                 print("scheduled_date_time", scheduled_date_time)
 
                 if not scheduled_date_time:
@@ -1335,6 +1397,23 @@ class MessageView(APIView):
                 scheduled_dt = parser.parse(scheduled_date_time)
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
+                if message_type == MESSAGE_TYPE.POST:
+                    video_url = next(
+                        (item for item in media_url if item["extension"] == "mov"), None
+                    )
+                    # print("video_url", video_url)
+                    thumbnail_url = thumbnail(video_url.get("media_url"))
+                    # print("thumbnail_url", thumbnail_url)
+                    for media in media_url:
+                        if media.get("extension") == "mov":
+                            media["thumbnail_url"] = thumbnail_url
+                    print("Updated : ", media_url)
+                    # return json_response(
+                    #     success=True,
+                    #     status_code=status.HTTP_200_OK,
+                    #     message="Message created successfully",
+                    #     result=media_url,
+                    # )
 
                 message_data = {
                     "sender_id": user.id,
@@ -1347,7 +1426,7 @@ class MessageView(APIView):
                     "message_type": message_type,
                     "music_track": music_track,
                     "is_downloadable": is_downloadable,
-                    "notification_sent": notification_sent
+                    "notification_sent": notification_sent,
                 }
 
                 # if not message_receivers:
@@ -1436,7 +1515,7 @@ class MessageView(APIView):
                                     data=notification_data
                                 )
                                 if notification_serializer.is_valid():
-                                    
+
                                     notification_serializer.save()
                                 try:
                                     # user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
@@ -1518,62 +1597,92 @@ class MessageViewById(APIView):
                         try:
                             receiver_user = User.objects.get(id=receiver.receiver_id.id)
                             family_relation = FamilyMember.objects.filter(
-                                Q(sender_id=message.sender_id.id, receiver_id=receiver_user.id) |
-                                Q(receiver_id=message.sender_id.id, sender_id=receiver_user.id)
+                                Q(
+                                    sender_id=message.sender_id.id,
+                                    receiver_id=receiver_user.id,
+                                )
+                                | Q(
+                                    receiver_id=message.sender_id.id,
+                                    sender_id=receiver_user.id,
+                                )
                             ).first()
 
-                            receivers_data.append({
-                                "id": str(receiver.id),
-                                "fullname": receiver_user.fullname,
-                                "profile_pic_url": receiver_user.profile_pic_url,
-                                "receiver_id": str(receiver_user.id),
-                                "relation": family_relation.receiver_relation if family_relation else None,
-                                "created_at": receiver.created_at.isoformat() if receiver.created_at else None,
-                                "message_id": str(message.id)
-                            })
+                            receivers_data.append(
+                                {
+                                    "id": str(receiver.id),
+                                    "fullname": receiver_user.fullname,
+                                    "profile_pic_url": receiver_user.profile_pic_url,
+                                    "receiver_id": str(receiver_user.id),
+                                    "relation": (
+                                        family_relation.receiver_relation
+                                        if family_relation
+                                        else None
+                                    ),
+                                    "created_at": (
+                                        receiver.created_at.isoformat()
+                                        if receiver.created_at
+                                        else None
+                                    ),
+                                    "message_id": str(message.id),
+                                }
+                            )
                         except User.DoesNotExist:
                             continue
 
                 response_data = {
                     "id": str(message.id),
-                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "created_at": (
+                        message.created_at.isoformat() if message.created_at else None
+                    ),
                     "title": message.title,
                     "desc": message.desc,
                     "event_type": message.event_type,
-                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
+                    "media_url": message.media_url
+                    or [{"extension": "", "media_url": ""}],
                     "message_type": message.message_type,
                     "music_track": message.music_track,
-                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
+                    "scheduled_date_time": (
+                        message.scheduled_date_time.isoformat()
+                        if message.scheduled_date_time
+                        else None
+                    ),
                     "is_downloadable": message.is_downloadable,
                     "receivers": receivers_data,
                     "sender_id": str(message.sender_id.id),
                     "sender_fullname": message.sender_id.fullname,
-                    "sender_profile_pic_url": message.sender_id.profile_pic_url
+                    "sender_profile_pic_url": message.sender_id.profile_pic_url,
                 }
             else:
                 # Current user is receiver
                 response_data = {
                     "id": str(message.id),
-                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "created_at": (
+                        message.created_at.isoformat() if message.created_at else None
+                    ),
                     "title": message.title,
                     "desc": message.desc,
                     "event_type": message.event_type,
-                    "media_url": message.media_url or [{"extension": "", "media_url": ""}],
+                    "media_url": message.media_url
+                    or [{"extension": "", "media_url": ""}],
                     "message_type": message.message_type,
                     "music_track": message.music_track,
-                    "scheduled_date_time": message.scheduled_date_time.isoformat() if message.scheduled_date_time else None,
+                    "scheduled_date_time": (
+                        message.scheduled_date_time.isoformat()
+                        if message.scheduled_date_time
+                        else None
+                    ),
                     "is_downloadable": message.is_downloadable,
                     "receivers": [],
                     "sender_id": str(message.sender_id.id),
                     "sender_fullname": message.sender_id.fullname,
-                    "sender_profile_pic_url": message.sender_id.profile_pic_url
+                    "sender_profile_pic_url": message.sender_id.profile_pic_url,
                 }
 
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message=SocialConst.MESSAGE_FETCHED,
-                result=response_data
+                result=response_data,
             )
 
         except Exception as e:
@@ -1581,9 +1690,8 @@ class MessageViewById(APIView):
                 success=False,
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message=ErrorConst.SOMETHING_WENT_WRONG,
-                error=str(e)
+                error=str(e),
             )
-
 
     def patch(self, request, id):
         try:
@@ -1720,12 +1828,16 @@ class MessageForMeView(APIView):
 
             message_ids = message_receivers.values_list("message_id", flat=True)
 
-            message = Messages.objects.filter(
-                id__in=message_ids, scheduled_date_time__lte=current_date_time
-            ).filter(
-                Q(upon_passing=False)
-                | (Q(upon_passing=True) & (Q(sender_id__is_alive=False)))
-            ).order_by("-created_at")
+            message = (
+                Messages.objects.filter(
+                    id__in=message_ids, scheduled_date_time__lte=current_date_time
+                )
+                .filter(
+                    Q(upon_passing=False)
+                    | (Q(upon_passing=True) & (Q(sender_id__is_alive=False)))
+                )
+                .order_by("-created_at")
+            )
 
             if not message.exists():
                 result_data = {
@@ -1804,7 +1916,7 @@ class MessageForMeView(APIView):
 class MessageForMeByIdView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
     permission_classes = [IsUserAlive]
-    
+
     def get(self, request, id):
         try:
             user = request.cur_user
@@ -1984,10 +2096,10 @@ class MessageReceiverView(APIView):
                 pass
 
             data = {"message_id": message_id, "receiver_id": receiver_id}
-            
+
             # notification
             formatted_date = format_date(str(receiver_message.scheduled_date_time))
-            
+
             body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
 
             notification_data = {
@@ -1995,9 +2107,7 @@ class MessageReceiverView(APIView):
                 "notification_type": NotificationType.NEW_MESSAGE,
                 "body": body,
             }
-            notification_serializer = NotificationSerializer(
-                data=notification_data
-            )
+            notification_serializer = NotificationSerializer(data=notification_data)
             if notification_serializer.is_valid():
                 notification_serializer.save()
 
@@ -2007,9 +2117,7 @@ class MessageReceiverView(APIView):
                 # message = body
                 # run_notification(device_token, message)
 
-                user_device = UserDevice.objects.filter(
-                    user_id=receiver_id
-                )
+                user_device = UserDevice.objects.filter(user_id=receiver_id)
                 # .order_by('-updated_at').first()
 
                 for device in user_device:
@@ -2173,46 +2281,45 @@ class NotificationView(APIView):
                 message=ErrorConst.SOMETHING_WENT_WRONG,
                 error=str(e),
             )
-            
+
+
 class NotificationBatchView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
     permission_classes = [IsUserAlive]
- 
+
     def get(self, request):
         try:
             user = request.cur_user
             print(user)
- 
+
             notifications = Notifications.objects.filter(
                 Q(user_id=user.id) | Q(user_email=user.email)
             ).order_by("-created_at")
- 
+
             if not notifications.exists():
- 
-                result_data = {
-                    "unread_count":0
-                }
- 
+
+                result_data = {"unread_count": 0}
+
                 return json_response(
                     success=True,
                     status_code=status.HTTP_200_OK,
                     message="Notifications count",
                     result=result_data,
                 )
- 
+
             unread_notification = notifications.filter(is_read=False).count()
- 
+
             result_data = {
-                "unread_count":unread_notification,
+                "unread_count": unread_notification,
             }
- 
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
                 message="Notifications count",
                 result=result_data,
             )
- 
+
         except Exception as e:
             return json_response(
                 success=False,
@@ -2221,104 +2328,113 @@ class NotificationBatchView(APIView):
                 error=str(e),
             )
 
+
 class AllMessagesView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
     permission_classes = [IsUserAlive]
 
     def get(self, request):
         # try:
-            page_number = request.query_params.get("page", 1)
-            page_size = int(request.query_params.get("page_size", 20))
-            user = request.cur_user
-            current_time = timezone.now()
-            # Get all messages where user is either sender or receiver
-            messages_sent = Messages.objects.filter(sender_id=user.id).order_by(
-                "-created_at"
+        page_number = request.query_params.get("page", 1)
+        page_size = int(request.query_params.get("page_size", 20))
+        user = request.cur_user
+        current_time = timezone.now()
+        # Get all messages where user is either sender or receiver
+        messages_sent = Messages.objects.filter(sender_id=user.id).order_by(
+            "-created_at"
+        )
+        messages_received = (
+            Messages.objects.filter(
+                id__in=MessageReceivers.objects.filter(receiver_id=user.id).values_list(
+                    "message_id", flat=True
+                ),
+                scheduled_date_time__lte=current_time,
             )
-            messages_received = (
-                Messages.objects.filter(
-                    id__in=MessageReceivers.objects.filter(
-                        receiver_id=user.id
-                    ).values_list("message_id", flat=True),
-                    scheduled_date_time__lte=current_time,
-                )
-                .filter(
-                    Q(upon_passing=False) | Q(upon_passing=True, sender_id__is_alive=False)
-                )
-                .order_by("-created_at")
+            .filter(
+                Q(upon_passing=False) | Q(upon_passing=True, sender_id__is_alive=False)
             )
-            
-            messages = messages_sent | messages_received
-            messages = messages.order_by("-created_at")
+            .order_by("-created_at")
+        )
 
-            if not messages.exists():
-                return json_response(
-                    success=True,
-                    status_code=status.HTTP_200_OK,
-                    message="You've got no messages",
-                    result={
-                        "rows": [],
-                        "total_pages": 0,
-                        "total_items": 0,
-                        "current_page": 1,
-                    },
-                )
+        messages = messages_sent | messages_received
+        messages = messages.order_by("-created_at")
 
-            # Apply pagination
-            paginator = Paginator(messages, page_size)
-            try:
-                current_page = paginator.page(page_number)
-            except EmptyPage:
-                # If page is out of range, deliver last page of results
-                current_page = paginator.page(paginator.num_pages)
+        if not messages.exists():
+            return json_response(
+                success=True,
+                status_code=status.HTTP_200_OK,
+                message="You've got no messages",
+                result={
+                    "rows": [],
+                    "total_pages": 0,
+                    "total_items": 0,
+                    "current_page": 1,
+                },
+            )
 
-            response_data = {
-                "rows": [],
-                "total_pages": paginator.num_pages,
-                "total_items": paginator.count,
-                "current_page": current_page.number,
-            }
+        # Apply pagination
+        paginator = Paginator(messages, page_size)
+        try:
+            current_page = paginator.page(page_number)
+        except EmptyPage:
+            # If page is out of range, deliver last page of results
+            current_page = paginator.page(paginator.num_pages)
 
-            # Process only the messages on the current page
-            for message in current_page:
-                # Get message receivers
+        response_data = {
+            "rows": [],
+            "total_pages": paginator.num_pages,
+            "total_items": paginator.count,
+            "current_page": current_page.number,
+        }
+
+        # Process only the messages on the current page
+        for message in current_page:
+            # Get message receivers
+            receivers = MessageReceivers.objects.filter(message_id=message.id)
+            # print(message.sender_id.id, user.id)
+            if message.sender_id.id == user.id:
+                # Current user is sender
                 receivers = MessageReceivers.objects.filter(message_id=message.id)
-                # print(message.sender_id.id, user.id)
-                if message.sender_id.id == user.id:
-                    # Current user is sender
-                    receivers = MessageReceivers.objects.filter(
-                        message_id=message.id
-                    )
-                    receivers_data = []
-                    if receivers.exists():
-                        for receiver in receivers:
-                            try:
-                                receiver_user = User.objects.get(id=receiver.receiver_id.id)
-                                family_relation = FamilyMember.objects.filter(
-                                Q(sender_id=receiver.message_id.sender_id.id, receiver_id=receiver_user.id) |
-                                Q(receiver_id=receiver.message_id.sender_id.id, sender_id=receiver_user.id)
-                            ).first()
-                                print(receiver_user,receiver)
-                                receivers_data.append(
-                                    {
-                                        "id": receiver.id,
-                                        "fullname": receiver_user.fullname,
-                                        "profile_pic_url": receiver_user.profile_pic_url,
-                                        "receiver_id": receiver_user.id,
-                                        "relation": family_relation.receiver_relation if family_relation else None,
-                                        'created_at': receiver.created_at,
-                                        'message_id': message.id,
-                                    }
+                receivers_data = []
+                if receivers.exists():
+                    for receiver in receivers:
+                        try:
+                            receiver_user = User.objects.get(id=receiver.receiver_id.id)
+                            family_relation = FamilyMember.objects.filter(
+                                Q(
+                                    sender_id=receiver.message_id.sender_id.id,
+                                    receiver_id=receiver_user.id,
                                 )
-                            except User.DoesNotExist:
-                                continue
-                            
-                    else:
-                        receivers_data = []
-                    # if user is sender
-                    # if message.sender_id.id == user.id:
-                    response_data["rows"].append(
-                        {
+                                | Q(
+                                    receiver_id=receiver.message_id.sender_id.id,
+                                    sender_id=receiver_user.id,
+                                )
+                            ).first()
+                            print(receiver_user, receiver)
+                            receivers_data.append(
+                                {
+                                    "id": receiver.id,
+                                    "fullname": receiver_user.fullname,
+                                    "profile_pic_url": receiver_user.profile_pic_url,
+                                    "receiver_id": receiver_user.id,
+                                    "relation": (
+                                        family_relation.receiver_relation
+                                        if family_relation
+                                        else None
+                                    ),
+                                    "created_at": receiver.created_at,
+                                    "message_id": message.id,
+                                }
+                            )
+                        except User.DoesNotExist:
+                            continue
+
+                else:
+                    receivers_data = []
+                # if user is sender
+                # if message.sender_id.id == user.id:
+                response_data["rows"].append(
+                    {
                         "id": str(message.id),
                         "created_at": message.created_at,
                         "title": message.title,
@@ -2330,51 +2446,47 @@ class AllMessagesView(APIView):
                         "scheduled_date_time": message.scheduled_date_time,
                         "is_downloadable": message.is_downloadable,
                         "receivers": receivers_data,
-                        "sender_id":str(message.sender_id.id),
+                        "sender_id": str(message.sender_id.id),
                         "sender_fullname": message.sender_id.fullname,
                         "sender_profile_pic_url": message.sender_id.profile_pic_url,
-                            
-                        }
-                    )
-                    # if user is receiver
-                else:
-                    print(message.sender_id.id, "sender id")
-                    response_data["rows"].append(
-                        {
-                            "id": str(message.id),
-                            "created_at": message.created_at,
-                            "title": message.title,
-                            "desc": message.desc,
-                            "event_type": message.event_type,
-                            "media_url": message.media_url,
-                            "message_type": message.message_type,
-                            "music_track": message.music_track,
-                            "scheduled_date_time": message.scheduled_date_time,
-                            "is_downloadable": message.is_downloadable,
-                            "receivers": [],
-                            "sender_id": str(message.sender_id.id),
-                            "sender_fullname": message.sender_id.fullname,
-                            "sender_profile_pic_url": message.sender_id.profile_pic_url,
-                        }
-                    )
-                        
-            return json_response(
-                success=True,
-                status_code=status.HTTP_200_OK,
-                message="You've got messages",
-                result=response_data,
-            )
-                    
-                            
-                            
+                    }
+                )
+                # if user is receiver
+            else:
+                print(message.sender_id.id, "sender id")
+                response_data["rows"].append(
+                    {
+                        "id": str(message.id),
+                        "created_at": message.created_at,
+                        "title": message.title,
+                        "desc": message.desc,
+                        "event_type": message.event_type,
+                        "media_url": message.media_url,
+                        "message_type": message.message_type,
+                        "music_track": message.music_track,
+                        "scheduled_date_time": message.scheduled_date_time,
+                        "is_downloadable": message.is_downloadable,
+                        "receivers": [],
+                        "sender_id": str(message.sender_id.id),
+                        "sender_fullname": message.sender_id.fullname,
+                        "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                    }
+                )
 
-        # except Exception as e:
-        #     return json_response(
-        #         success=False,
-        #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        #         message=ErrorConst.SOMETHING_WENT_WRONG,
-        #         error=str(e),
-        #     )
+        return json_response(
+            success=True,
+            status_code=status.HTTP_200_OK,
+            message="You've got messages",
+            result=response_data,
+        )
+
+    # except Exception as e:
+    #     return json_response(
+    #         success=False,
+    #         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    #         message=ErrorConst.SOMETHING_WENT_WRONG,
+    #         error=str(e),
+    #     )
 
 
 class push(APIView):
@@ -2391,3 +2503,87 @@ class push(APIView):
         return json_response(
             success=True, status_code=status.HTTP_200_OK, message="sent"
         )
+
+
+def thumbnail(video_url):
+
+    s3 = boto3.client(
+        "s3",
+        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+        region_name=os.getenv("AWS_S3_REGION_NAME"),
+    )
+    bucket_name = os.getenv("AWS_STORAGE_BUCKET_NAME")
+    AWS_custom_domain = os.getenv("AWS_S3_CUSTOM_DOMAIN")
+
+    s3_key = video_url.split(AWS_custom_domain)[1]
+
+    print("s3_key", s3_key)
+
+    # Download to a temp file first
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".mov") as tmp_file:
+        s3.download_file(bucket_name, s3_key, tmp_file.name)
+        tmp_file_path = tmp_file.name
+
+    # Convert MOV to MP4 using ffmpeg-python
+    mp4_filename = os.path.splitext(os.path.basename(s3_key))[0] + ".mp4"
+    mp4_target_path = f"/tmp/{mp4_filename}"
+    try:
+        (
+            ffmpeg.input(tmp_file_path)
+            .output(mp4_target_path, vcodec="libx264", acodec="aac")
+            .run(overwrite_output=True)
+        )
+        print(f"Converted and saved to {mp4_target_path}")
+    except Exception as e:
+        return json_response(
+            success=False,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message="Failed to convert MOV to MP4",
+            error=str(e),
+        )
+
+    # Optionally, remove the temp MOV file
+    if os.path.exists(tmp_file_path):
+        os.remove(tmp_file_path)
+
+    # Get file size
+    file_size = os.path.getsize(mp4_target_path)
+
+    # Get duration using ffmpeg.probe
+    try:
+        probe = ffmpeg.probe(mp4_target_path)
+        duration = float(probe["format"]["duration"])
+    except Exception:
+        duration = None
+
+    # Generate thumbnail using ffmpeg-python
+    thumbnail_path = os.path.splitext(mp4_target_path)[0] + "_thumbnail.jpg"
+    thumbnail_s3_key = f"thumbnails/{os.path.basename(thumbnail_path)}"
+    try:
+        (
+            ffmpeg.input(mp4_target_path, ss=1)  # Capture at 1 second
+            .output(thumbnail_path, vframes=1)
+            .run(overwrite_output=True)
+        )
+        print(f"Thumbnail saved to {thumbnail_path}")
+
+        # Upload thumbnail to S3
+        s3.upload_file(
+            thumbnail_path,
+            bucket_name,
+            thumbnail_s3_key,
+            ExtraArgs={"ContentType": "image/jpeg"},
+        )
+        thumbnail_s3_url = f"https://{bucket_name}.s3.amazonaws.com/{thumbnail_s3_key}"
+        print(f"Thumbnail uploaded to {thumbnail_s3_url}")
+        if os.path.exists(mp4_target_path):
+            os.remove(mp4_target_path)
+        if os.path.exists(thumbnail_path):
+            os.remove(thumbnail_path)
+    except Exception as e:
+        thumbnail_path = None
+        thumbnail_s3_url = None
+        print(f"Failed to generate or upload thumbnail: {e}")
+
+    return thumbnail_s3_url
