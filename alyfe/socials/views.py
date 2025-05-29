@@ -33,7 +33,7 @@ import os
 import tempfile
 import ffmpeg
 
-# Create your views here.
+
 
 
 class InviteMemberView(APIView):
