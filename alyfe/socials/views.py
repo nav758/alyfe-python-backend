@@ -1396,23 +1396,23 @@ class MessageView(APIView):
                 scheduled_dt = parser.parse(scheduled_date_time)
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
-                if message_type == MESSAGE_TYPE.POST:
-                    video_url = next(
-                        (item for item in media_url if item["extension"] == "mov"), None
-                    )
-                    # print("video_url", video_url)
-                    thumbnail_url = thumbnail(video_url.get("media_url"))
-                    # print("thumbnail_url", thumbnail_url)
-                    for media in media_url:
-                        if media.get("extension") == "mov":
-                            media["thumbnail_url"] = thumbnail_url
-                    print("Updated : ", media_url)
-                    # return json_response(
-                    #     success=True,
-                    #     status_code=status.HTTP_200_OK,
-                    #     message="Message created successfully",
-                    #     result=media_url,
-                    # )
+                # if message_type == MESSAGE_TYPE.POST:
+                #     video_url = next(
+                #         (item for item in media_url if item["extension"] == "mov"), None
+                #     )
+                #     # print("video_url", video_url)
+                #     thumbnail_url = thumbnail(video_url.get("media_url"))
+                #     # print("thumbnail_url", thumbnail_url)
+                #     for media in media_url:
+                #         if media.get("extension") == "mov":
+                #             media["thumbnail_url"] = thumbnail_url
+                #     print("Updated : ", media_url)
+                #     # return json_response(
+                #     #     success=True,
+                #     #     status_code=status.HTTP_200_OK,
+                #     #     message="Message created successfully",
+                #     #     result=media_url,
+                #     # )
 
                 message_data = {
                     "sender_id": user.id,
