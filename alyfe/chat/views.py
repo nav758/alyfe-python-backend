@@ -24,13 +24,8 @@ class ChatRoomView(APIView):
         try:
             user_id = request.cur_user.id
 
-            # Check Friends validation
-
             if not User.objects.filter(id=user_id).exists():
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message=UserErrorConst.USER_ALREADY_EXIST, error=UserErrorConst.USER_ALREADY_EXIST)
-            
-            # blocked_chats = BlockList.objects.filter(
-            #     blocker=user_id).select_related('blocker', 'blocked')
             
             conversations = ChatRoom.objects.filter(participants=user_id).select_related('last_message').prefetch_related(Prefetch('participants', queryset=User.objects.only('id', 'fullname', 'email', 'profile_pic_url'))).order_by('-updated_at')
 
@@ -39,19 +34,14 @@ class ChatRoomView(APIView):
                     "chatrooms": [
                             {
                             'id': conversation.id,
-                            'is_group_chat': conversation.is_group_chat,
-                            **({'group_name': conversation.name} if conversation.name else {}),
-                            **({'group_icon': conversation.group_icon} if conversation.group_icon else {}),
-                            **({'description': conversation.description} if conversation.description else {}),
-                            'participants': [
-                                    {
+                            'participants': {
                                     'id': participant.id,
                                     'fullname': participant.fullname,
                                     'email': participant.email,
                                     'profile_pic': participant.profile_pic_url,
                                 }
-                                for participant in conversation.participants.all()
-                            ],
+                                if (participant := conversation.participants.exclude(id=user_id).first()) else {}
+                            ,
                             'last_message': {
                                 'id': conversation.last_message.id,
                                 'text': conversation.last_message.message,
@@ -79,8 +69,6 @@ class ChatRoomView(APIView):
             user_ids = request.data.get('user_ids', None)
 
             sender = request.cur_user
-            # if BlockList.objects.filter(blocker=sender, blocked=user_ids[1] if user_ids[0]==sender.id else user_ids[0]):
-            #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User already blocked you. Can't do conversation", error="User already blocked you. Can't do conversation")
 
             if is_group_chat and group_name is None:
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Group name is required", error="Group name is required")
@@ -161,20 +149,14 @@ class MessageView(APIView):
     authentication_classes = [APIKeyAuthentication, TokenAuthentication]
 
     def get(self, request):
-        # try:
+        try:
             user = request.cur_user
             conversation_id = request.query_params.get('conversation_id', None)
             page_number = request.query_params.get("page", 1)
             page_size = int(request.query_params.get("page_size", 10))
-
-            required_fields = {"ChatRoom id": conversation_id
-                               }
             
             if conversation_id is None:
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="ChatRoom id can't be empty or null", error="ChatRoom id can't be empty or null")
-
-            if (validation_response := CheckValidations.check_missing_fields(required_fields=required_fields)):
-                return validation_response
 
             if not User.objects.filter(id=user.id).exists():
                 return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="User does not exist", error="User does not exist")
@@ -206,15 +188,12 @@ class MessageView(APIView):
                         'name': message.sender.fullname,
                         'profile_pic_url': message.sender.profile_pic_url,
                     },
-                    'receivers_status': [
-                        {
-                            'id': status.user.id,
-                            'delivered_at': status.delivered_at,
-                            'read_at': status.read_at,
-                            'status': status.status,
-                        }
-                        for status in message.delivery_statuses
-                    ],
+                    'receivers_status': {
+                        'id': message.delivery_statuses[0].user.id,
+                        'delivered_at': message.delivery_statuses[0].delivered_at,
+                        'read_at': message.delivery_statuses[0].read_at,
+                        'status': message.delivery_statuses[0].status,
+                    },
                     'room_id': conversation_id,
                     'created_at': message.created_at,
                 }
@@ -229,14 +208,14 @@ class MessageView(APIView):
                 "total_items": paginator.count,
                 "current_page": page.number,}, message="Messages list fetched successfully")
         
-        # except ChatRoom.DoesNotExist:
-        #     return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Room id does not exist", error="Room id does not exist")
+        except ChatRoom.DoesNotExist:
+            return json_response(status_code=status.HTTP_400_BAD_REQUEST, success=False,  result={}, message="Room id does not exist", error="Room id does not exist")
 
-        # except Exception as e:
-        #     return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+        except Exception as e:
+            return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
 
     def post(self, request):
-        # try:
+        try:
             sender = request.cur_user
             data = request.data
             room_id = data.get('room_id', None)
@@ -305,8 +284,8 @@ class MessageView(APIView):
                 else:
                     return json_response(success=False, message="Message not make properly", error=message_serializer.errors, result={}, status_code=status.HTTP_400_BAD_REQUEST)
 
-        # except Exception as e:
-        #     return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
+        except Exception as e:
+            return json_response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, success=False,  result={}, message=ErrorConst.SOMETHING_WENT_WRONG, error=str(e))
 
 
 class ChatMembersView(APIView):

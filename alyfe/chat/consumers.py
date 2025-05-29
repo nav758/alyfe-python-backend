@@ -2,7 +2,7 @@
 from channels.generic.websocket import AsyncWebsocketConsumer
 import json
 from channels.db import database_sync_to_async
-from chat.models import ChatRoom, MessageDeliveryStatus, ChatMessage, MessageMedia
+from chat.models import ChatRoom, MessageDeliveryStatus, MessageMedia
 from users.models import User
 import httpx
 import time
