@@ -31,7 +31,6 @@ from django.http import FileResponse, Http404
 from django.conf import settings
 import os
 import tempfile
-from moviepy.video.io import VideoFileClip
 import ffmpeg
 
 # Create your views here.
