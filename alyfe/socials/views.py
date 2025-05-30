@@ -1397,6 +1397,7 @@ class MessageView(APIView):
                 notification_sent = False
                 # 2025-05-26T08:26:00Z
                 scheduled_dt = parser.parse(scheduled_date_time)
+                thumbnail_url = None
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
                 if message_type == MESSAGE_TYPE.POST and media_url and len(media_url) > 0:
