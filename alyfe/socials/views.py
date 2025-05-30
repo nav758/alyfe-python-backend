@@ -2444,6 +2444,7 @@ class AllMessagesView(APIView):
                         "sender_id": str(message.sender_id.id),
                         "sender_fullname": message.sender_id.fullname,
                         "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                        "thumbnail_url": message.thumbnail_url,
                     }
                 )
                 # if user is receiver
