@@ -76,6 +76,7 @@ class Messages(common_model):
     on_date = models.BooleanField(default=True)
     upon_passing = models.BooleanField(default=False)
     is_downloadable = models.BooleanField(default=False)
+    thumbnail_url = models.TextField(null=True, blank=True)
 
     class Meta:
         db_table = 'messages'

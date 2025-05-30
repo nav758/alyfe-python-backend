@@ -2515,9 +2515,8 @@ def thumbnail(video_url):
     bucket_name = os.getenv("AWS_STORAGE_BUCKET_NAME")
     AWS_custom_domain = os.getenv("AWS_S3_CUSTOM_DOMAIN")
 
-    s3_key = video_url.split(AWS_custom_domain)
-    print("s3_key", s3_key)
-    s3_key = s3_key[-1]
+    s3_key = video_url.split(AWS_custom_domain)[1]
+
     print("s3_key", s3_key)
 
     # Download to a temp file first
@@ -2678,9 +2677,9 @@ class TestMessageView(APIView):
                     print("video_url", video_url)
                     thumbnail_url = thumbnail(video_url.get("media_url"))
                     print("thumbnail_url", thumbnail_url)
-                    for media in media_url:
-                        if media.get("extension") == "mov":
-                            media["thumbnail_url"] = thumbnail_url
+                    # for media in media_url:
+                    #     if media.get("extension") == "mov":
+                    #         media["thumbnail_url"] = thumbnail_url
                     print("Updated : ", media_url)
                     return json_response(
                         success=True,
@@ -2701,6 +2700,7 @@ class TestMessageView(APIView):
                     "music_track": music_track,
                     "is_downloadable": is_downloadable,
                     "notification_sent": notification_sent,
+                    "thumbnail_url": thumbnail_url if thumbnail_url else None,
                 }
 
                 # if not message_receivers:
