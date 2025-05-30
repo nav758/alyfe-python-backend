@@ -302,6 +302,7 @@ class ReceivedMessagesView(APIView):
                             "scheduled_date_time": message["scheduled_date_time"],
                             "is_downloadable": message["is_downloadable"],
                             "created_at": message["created_at"],
+                            "thumbnail_url": message["thumbnail_url"],
                             "receivers": [],
                         }
                     )
@@ -450,6 +451,7 @@ class SentMessagesView(APIView):
                         ),
                         "is_downloadable": message.is_downloadable,
                         "receivers": receivers_data,
+                        "thumbnail_url": message.thumbnail_url,
                         "sender_id": str(message.sender_id.id),
                         "sender_fullname": message.sender_id.fullname,
                         "sender_profile_pic_url": message.sender_id.profile_pic_url,
@@ -1292,6 +1294,7 @@ class MessageView(APIView):
                     "sender_id": str(sender.id),
                     "sender_fullname": sender.fullname,
                     "sender_profile_pic_url": sender.profile_pic_url,
+                    "thumbnail_url": item["thumbnail_url"],
                 }
                 response_data.append(formatted_message)
 
@@ -1641,6 +1644,7 @@ class MessageViewById(APIView):
                     "sender_id": str(message.sender_id.id),
                     "sender_fullname": message.sender_id.fullname,
                     "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                    "thumbnail_url": message.thumbnail_url,
                 }
             else:
                 # Current user is receiver
@@ -1666,6 +1670,7 @@ class MessageViewById(APIView):
                     "sender_id": str(message.sender_id.id),
                     "sender_fullname": message.sender_id.fullname,
                     "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                    "thumbnail_url": message.thumbnail_url,
                 }
 
             return json_response(
@@ -2460,6 +2465,7 @@ class AllMessagesView(APIView):
                         "sender_id": str(message.sender_id.id),
                         "sender_fullname": message.sender_id.fullname,
                         "sender_profile_pic_url": message.sender_id.profile_pic_url,
+                        "thumbnail_url": message.thumbnail_url,
                     }
                 )
 
