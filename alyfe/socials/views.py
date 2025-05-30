@@ -2527,6 +2527,7 @@ def thumbnail(video_url):
     # Convert MOV to MP4 using ffmpeg-python
     mp4_filename = os.path.splitext(os.path.basename(s3_key))[0] + ".mp4"
     mp4_target_path = f"/tmp/{mp4_filename}"
+    print(mp4_filename, mp4_target_path)
     try:
         (
             ffmpeg.input(tmp_file_path)
@@ -2535,6 +2536,7 @@ def thumbnail(video_url):
         )
         print(f"Converted and saved to {mp4_target_path}")
     except Exception as e:
+        print("Error converting MOV to MP4:", e)
         return json_response(
             success=False,
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -2554,11 +2556,13 @@ def thumbnail(video_url):
         probe = ffmpeg.probe(mp4_target_path)
         duration = float(probe["format"]["duration"])
     except Exception:
+        print("Error in probe", duration)
         duration = None
 
     # Generate thumbnail using ffmpeg-python
     thumbnail_path = os.path.splitext(mp4_target_path)[0] + "_thumbnail.jpg"
     thumbnail_s3_key = f"thumbnails/{os.path.basename(thumbnail_path)}"
+    print(thumbnail_path, thumbnail_s3_key)
     try:
         (
             ffmpeg.input(mp4_target_path, ss=1)  # Capture at 1 second
