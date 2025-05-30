@@ -1399,7 +1399,7 @@ class MessageView(APIView):
                 scheduled_dt = parser.parse(scheduled_date_time)
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
-                if message_type == MESSAGE_TYPE.POST:
+                if message_type == MESSAGE_TYPE.POST and media_url and len(media_url) > 0:
                     video_url = next(
                         (item for item in media_url if item["extension"] == "mov"), None
                     )
@@ -2453,7 +2453,7 @@ class AllMessagesView(APIView):
                 response_data["rows"].append(
                     {
                         "id": str(message.id),
-                        "created_at": message.created_at,
+                        "created_at": message.created_at, 
                         "title": message.title,
                         "desc": message.desc,
                         "event_type": message.event_type,
