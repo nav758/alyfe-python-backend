@@ -1396,23 +1396,13 @@ class MessageView(APIView):
                 scheduled_dt = parser.parse(scheduled_date_time)
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
-                # if message_type == MESSAGE_TYPE.POST:
-                #     video_url = next(
-                #         (item for item in media_url if item["extension"] == "mov"), None
-                #     )
-                #     # print("video_url", video_url)
-                #     thumbnail_url = thumbnail(video_url.get("media_url"))
-                #     # print("thumbnail_url", thumbnail_url)
-                #     for media in media_url:
-                #         if media.get("extension") == "mov":
-                #             media["thumbnail_url"] = thumbnail_url
-                #     print("Updated : ", media_url)
-                #     # return json_response(
-                #     #     success=True,
-                #     #     status_code=status.HTTP_200_OK,
-                #     #     message="Message created successfully",
-                #     #     result=media_url,
-                #     # )
+                if message_type == MESSAGE_TYPE.POST:
+                    video_url = next(
+                        (item for item in media_url if item["extension"] == "mov"), None
+                    )
+                    print("video_url", video_url)
+                    thumbnail_url = thumbnail(video_url.get("media_url"))
+                    print("thumbnail_url", thumbnail_url)
 
                 message_data = {
                     "sender_id": user.id,
@@ -1426,6 +1416,7 @@ class MessageView(APIView):
                     "music_track": music_track,
                     "is_downloadable": is_downloadable,
                     "notification_sent": notification_sent,
+                    "thumbnail_url": thumbnail_url if thumbnail_url else None,
                 }
 
                 # if not message_receivers:
@@ -2517,8 +2508,6 @@ def thumbnail(video_url):
 
     s3_key = video_url.split(AWS_custom_domain)[1]
 
-    print("s3_key", s3_key)
-
     # Download to a temp file first
     with tempfile.NamedTemporaryFile(delete=False, suffix=".mov") as tmp_file:
         s3.download_file(bucket_name, s3_key, tmp_file.name)
@@ -2527,16 +2516,13 @@ def thumbnail(video_url):
     # Convert MOV to MP4 using ffmpeg-python
     mp4_filename = os.path.splitext(os.path.basename(s3_key))[0] + ".mp4"
     mp4_target_path = f"/tmp/{mp4_filename}"
-    print(mp4_filename, mp4_target_path)
     try:
         (
             ffmpeg.input(tmp_file_path)
             .output(mp4_target_path, vcodec="libx264", acodec="aac")
             .run(overwrite_output=True)
         )
-        print(f"Converted and saved to {mp4_target_path}")
     except Exception as e:
-        print("Error converting MOV to MP4:", e)
         return json_response(
             success=False,
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -2556,20 +2542,17 @@ def thumbnail(video_url):
         probe = ffmpeg.probe(mp4_target_path)
         duration = float(probe["format"]["duration"])
     except Exception:
-        print("Error in probe", duration)
         duration = None
 
     # Generate thumbnail using ffmpeg-python
     thumbnail_path = os.path.splitext(mp4_target_path)[0] + "_thumbnail.jpg"
     thumbnail_s3_key = f"thumbnails/{os.path.basename(thumbnail_path)}"
-    print(thumbnail_path, thumbnail_s3_key)
     try:
         (
             ffmpeg.input(mp4_target_path, ss=1)  # Capture at 1 second
             .output(thumbnail_path, vframes=1)
             .run(overwrite_output=True)
         )
-        print(f"Thumbnail saved to {thumbnail_path}")
 
         # Upload thumbnail to S3
         s3.upload_file(
@@ -2579,7 +2562,6 @@ def thumbnail(video_url):
             ExtraArgs={"ContentType": "image/jpeg"},
         )
         thumbnail_s3_url = f"https://{bucket_name}.s3.amazonaws.com/{thumbnail_s3_key}"
-        print(f"Thumbnail uploaded to {thumbnail_s3_url}")
         if os.path.exists(mp4_target_path):
             os.remove(mp4_target_path)
         if os.path.exists(thumbnail_path):
@@ -2588,7 +2570,6 @@ def thumbnail(video_url):
     except Exception as e:
         thumbnail_path = None
         thumbnail_s3_url = None
-        print(f"Failed to generate or upload thumbnail: {e}")
         return None
 
     
