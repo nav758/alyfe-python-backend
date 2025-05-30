@@ -2580,12 +2580,14 @@ def thumbnail(video_url):
             os.remove(mp4_target_path)
         if os.path.exists(thumbnail_path):
             os.remove(thumbnail_path)
+        return thumbnail_s3_url
     except Exception as e:
         thumbnail_path = None
         thumbnail_s3_url = None
         print(f"Failed to generate or upload thumbnail: {e}")
+        return None
 
-    return thumbnail_s3_url
+    
 
 
 class TestMessageView(APIView):
