@@ -2586,3 +2586,254 @@ def thumbnail(video_url):
         print(f"Failed to generate or upload thumbnail: {e}")
 
     return thumbnail_s3_url
+
+
+class TestMessageView(APIView):
+    authentication_classes = [APIKeyAuthentication, TokenAuthentication]
+
+    def post(self, request):
+        try:
+            with transaction.atomic():
+                user = request.cur_user
+                print(user)
+                print(user.id)
+                title = request.data.get("title")
+                desc = request.data.get("desc")
+                event_type = request.data.get("event_type")
+                media_url = request.data.get("media_url")
+                message_type = request.data.get("message_type", MESSAGE_TYPE.POST)
+                is_downloadable = request.data.get("is_downloadable", False)
+                music_track = request.data.get("music_track", None)
+                scheduled_date_time = request.data.get(
+                    "scheduled_date_time", str(timezone.now())
+                )
+                on_date = request.data.get("on_date")
+                upon_passing = request.data.get("upon_passing", False)
+                message_receivers = request.data.get("message_receivers", None)
+
+                print("scheduled_date_time", scheduled_date_time)
+
+                if not scheduled_date_time:
+                    scheduled_date_time = str(timezone.now())
+                subscription = (
+                    Subscriptions.objects.exclude(status="pending")
+                    .filter(user_id=user.id)
+                    .first()
+                )
+                # messages_count = Messages.objects.filter(sender_id=user.id).count()
+                # if messages_count >= 3 and (
+                #     (subscription is not None and subscription.status != "active")
+                #     or subscription is None
+                # ):
+                #     return json_response(
+                #         success=False,
+                #         status_code=status.HTTP_200_OK,
+                #         message=SocialConst.SUBSCRIPTION_REQUIRED_FOR_MESSAGE_CREATION,
+                #         error=SocialConst.SUBSCRIPTION_REQUIRED_FOR_MESSAGE_CREATION,
+                #     )
+
+                required_fields = {
+                    "title": title,
+                    "desc": desc,
+                    "event_type": event_type,
+                    # "media_url": media_url,
+                    "scheduled_date_time": scheduled_date_time,
+                    # "on_date": on_date,
+                    # "upon_passing": upon_passing,
+                    # "message_receivers": message_receivers,
+                }
+
+                if validation_response := CheckValidations.check_missing_fields(
+                    required_fields=required_fields
+                ):
+                    return validation_response
+
+                # if scheduled_date_time:
+                #     try:
+                #         scheduled_dt = datetime.strptime(scheduled_date_time, "%Y-%m-%dT%H:%M:%S")
+                #         if scheduled_dt <= datetime.now():
+                #             return json_response(
+                #                 success=False,
+                #                 status_code=status.HTTP_400_BAD_REQUEST,
+                #                 message="Invalid scheduled date/time",
+                #                 error="scheduled_date_time must be in the future"
+                #             )
+                #     except ValueError:
+                #         return json_response(
+                #             success=False,
+                #             status_code=status.HTTP_400_BAD_REQUEST,
+                #             message="Invalid date format",
+                #             error="scheduled_date_time should be in the format 'YYYY-MM-DDTHH:MM:SS'"
+                #         )
+                notification_sent = False
+                # 2025-05-26T08:26:00Z
+                scheduled_dt = parser.parse(scheduled_date_time)
+                if scheduled_dt <= timezone.now():
+                    notification_sent = True
+                if message_type == MESSAGE_TYPE.POST:
+                    video_url = next(
+                        (item for item in media_url if item["extension"] == "mov"), None
+                    )
+                    # print("video_url", video_url)
+                    thumbnail_url = thumbnail(video_url.get("media_url"))
+                    # print("thumbnail_url", thumbnail_url)
+                    for media in media_url:
+                        if media.get("extension") == "mov":
+                            media["thumbnail_url"] = thumbnail_url
+                    print("Updated : ", media_url)
+                    return json_response(
+                        success=True,
+                        status_code=status.HTTP_200_OK,
+                        message="Message created successfully",
+                        result=media_url,
+                    )
+
+                message_data = {
+                    "sender_id": user.id,
+                    "title": title,
+                    "desc": desc,
+                    "event_type": event_type,
+                    "media_url": media_url,
+                    "scheduled_date_time": scheduled_date_time,
+                    "upon_passing": upon_passing,
+                    "message_type": message_type,
+                    "music_track": music_track,
+                    "is_downloadable": is_downloadable,
+                    "notification_sent": notification_sent,
+                }
+
+                # if not message_receivers:
+                #     return json_response(
+                #         success=False,
+                #         status_code=status.HTTP_400_BAD_REQUEST,
+                #         message="message_receivers is required and cannot be empty",
+                #         error="message_receivers must contain at least one receiver",
+                #     )
+
+                if message_receivers:
+                    for receiver in message_receivers:
+
+                        receiver_id = receiver.get("receiver_id")
+
+                        if not receiver_id:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                message="receiver_id is missing",
+                                error="receiver_id is missing",
+                            )
+
+                        try:
+                            receiver_user = User.objects.get(id=receiver_id)
+                        except:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_404_NOT_FOUND,
+                                message=SocialConst.RECEIVER_NOT_FOUND,
+                                error=SocialConst.RECEIVER_NOT_FOUND,
+                            )
+
+                        try:
+                            member = FamilyMember.objects.filter(
+                                Q(sender_id=user.id, receiver_mail=receiver_user.email)
+                                | Q(
+                                    sender_id=receiver_user.id, receiver_mail=user.email
+                                )
+                            )
+                        except:
+                            return json_response(
+                                success=False,
+                                status_code=status.HTTP_404_NOT_FOUND,
+                                message=f"Receiver {receiver_user.fullname} is not a family member",
+                                error=f"Receiver {receiver_user.fullname} is not a family member",
+                            )
+
+                message_serializer = MessageSerializer(data=message_data)
+                if message_serializer.is_valid():
+                    message_serializer.save()
+
+                    message_id = message_serializer.data.get("id")
+
+                    if message_receivers:
+
+                        formatted_date = format_date(scheduled_date_time)
+
+                        for receiver in message_receivers:
+                            # receiver_id = receiver["receiver_id"]
+                            receivers_id = receiver.get("receiver_id")
+
+                            receiver_data = {
+                                "receiver_id": receivers_id,
+                                "message_id": message_id,
+                            }
+
+                            message_receiver_serializer = MessageReceiversSerializer(
+                                data=receiver_data
+                            )
+
+                            if message_receiver_serializer.is_valid():
+                                message_receiver_serializer.save()
+
+                                receiver_user = User.objects.get(id=receiver_id)
+
+                                body = f"Hey, {user.fullname} has sent you a new message. This will be unlocked on {formatted_date}"
+                                if scheduled_dt <= timezone.now():
+                                    body = f"Hey, {user.fullname} has sent you a new message."
+                                notification_data = {
+                                    "user_id": receiver_user.id,
+                                    "notification_type": NotificationType.NEW_MESSAGE,
+                                    "body": body,
+                                }
+                                notification_serializer = NotificationSerializer(
+                                    data=notification_data
+                                )
+                                if notification_serializer.is_valid():
+
+                                    notification_serializer.save()
+                                try:
+                                    # user_device = UserDevice.objects.filter(user_id = receiver_user.id).first()
+                                    # device_token = user_device.device_token
+                                    # message = body
+                                    # run_notification(device_token, message)
+
+                                    user_device = UserDevice.objects.filter(
+                                        user_id=receiver_user.id
+                                    )
+                                    # .order_by('-updated_at').first()
+
+                                    for device in user_device:
+                                        device_token = device.device_token
+                                        message = body
+                                        run_notification(device_token, message)
+                                except:
+                                    pass
+
+                            else:
+                                return json_response(
+                                    success=False,
+                                    status_code=status.HTTP_400_BAD_REQUEST,
+                                    message=message_receiver_serializer.errors,
+                                    error=message_receiver_serializer.errors,
+                                )
+
+                    return json_response(
+                        success=True,
+                        status_code=status.HTTP_201_CREATED,
+                        message=SocialConst.MESSAGE_CREATED,
+                        result=message_serializer.data,
+                    )
+                else:
+                    return json_response(
+                        success=False,
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        message=message_serializer.errors,
+                        error=message_serializer.errors,
+                    )
+
+        except Exception as e:
+            return json_response(
+                success=False,
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                message=ErrorConst.SOMETHING_WENT_WRONG,
+                error=str(e),
+            )
