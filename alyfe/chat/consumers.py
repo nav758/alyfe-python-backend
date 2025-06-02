@@ -107,6 +107,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # cache.delete(f"{self.user.id}_channel_name")
             # cache.delete(f"{self.user.id}_active_room")
             print("Disconnected from websocket connection")
+            await asyncio.gather(*[
+                self.channel_layer.group_send(
+                f"chat_{room.id}", 
+                {
+                    'type': 'update_online_status',
+                    'status': 'offline',
+                    'user': str(self.user.id),
+                }
+            )
+                for room in self.user_rooms
+            ], return_exceptions=True)
+            return 
         else:
             print("No user rooms found")
 
