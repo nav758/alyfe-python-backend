@@ -20,6 +20,7 @@ import os
 load_dotenv()
 
 class ChatConsumer(AsyncWebsocketConsumer):
+    server_host = os.getenv("SERVER_HOST")
 
     @database_sync_to_async
     def get_user_chatrooms(self, user):
@@ -65,7 +66,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                             'type': 'update_message_status',
                             # 'message_id': message_id,  # Read all messages by given receiver
                             'status': 'delivered',
-                            'receiver_id': [str(self.user.id)],
+                            'receiver_id': str(self.user.id),
                             'room_id': str(room.id),
                         }
                     ) 
@@ -212,7 +213,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                         'type': 'update_message_status',
                         # 'message_id': message_id,  # Read all messages by given receiver
                         'status': message_status,
-                        'receiver_id': [str(self.user.id)],
+                        'receiver_id': str(self.user.id),
                         'room_id': chatroom_id,
                     }   
                 )
@@ -245,7 +246,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                         {
                             'type': 'update_message_status',
                             'status': 'read',
-                            'receiver_id': [str(self.user.id)],
+                            'receiver_id': str(self.user.id),
                             'room_id': room_id,
                         }
                     ) 
@@ -339,7 +340,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 {
                     'type': 'update_message_status',
                     'status': 'sent',
-                    'receiver_id': [],
+                    'receiver_id': "",
                     'room_id': chatroom_id,
                 }
             )
@@ -483,7 +484,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/chat/message/', json=data, headers=headers, timeout=30.0)
+                response = await client.post(f'{self.server_host}/api/v1/chat/message/', json=data, headers=headers, timeout=30.0)
 
                 api_data = response.json()
                 return api_data  
@@ -544,7 +545,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'Content-Type': 'application/json',    
                 }
 
-                response = await client.post('http://localhost:8000/api/v1/chat/conversation/', json=data, headers=headers, timeout=30.0)
+                response = await client.post(f'{self.server_host}/api/v1/chat/conversation/', json=data, headers=headers, timeout=30.0)
 
                 print("Data : ", response)
                 api_data = response.json()
