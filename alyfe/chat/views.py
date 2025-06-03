@@ -253,8 +253,10 @@ class MessageView(APIView):
         try:
             user = request.cur_user
             conversation_id = request.query_params.get("conversation_id", None)
-            timestamp = parser.parse(request.query_params.get("timestamp", str(timezone.now())))
-            # timestamp = parser.parse(timestamp)
+            timestamp = request.query_params.get("timestamp", str(timezone.now()))
+            if timestamp == "":
+                timestamp = str(timezone.now())
+            timestamp = parser.parse(timestamp)
             page_size = int(request.query_params.get("page_size", 20))
 
             if conversation_id is None:
