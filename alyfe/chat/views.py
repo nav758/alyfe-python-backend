@@ -26,6 +26,8 @@ from django.core.paginator import Paginator, EmptyPage
 from socials.models import FamilyMember
 from socials.serializers import FamilyMemberSerializer
 from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
+from django.utils import timezone
+from dateutil import parser
 
 
 class ChatRoomView(APIView):
@@ -251,8 +253,9 @@ class MessageView(APIView):
         try:
             user = request.cur_user
             conversation_id = request.query_params.get("conversation_id", None)
-            page_number = request.query_params.get("page", 1)
-            page_size = int(request.query_params.get("page_size", 10))
+            timestamp = parser.parse(request.query_params.get("timestamp", str(timezone.now())))
+            # timestamp = parser.parse(timestamp)
+            page_size = int(request.query_params.get("page_size", 20))
 
             if conversation_id is None:
                 return json_response(
@@ -282,7 +285,7 @@ class MessageView(APIView):
                 )
 
             messages = (
-                ChatMessage.objects.filter(room=conversation_id)
+                ChatMessage.objects.filter(room=conversation_id, created_at__lte=timestamp)
                 .select_related("sender", "room")
                 .order_by("-created_at")
                 .prefetch_related(
@@ -293,15 +296,13 @@ class MessageView(APIView):
                     )
                 )
                 .annotate(date=TruncDate("created_at"))
-            )
+            )[:page_size]
+            print("***********************",messages)
 
-            paginator = Paginator(messages, page_size)
-            page = paginator.get_page(page_number)
+            # grouped_data = defaultdict(lambda: {})
+            message_response = []
 
-            grouped_data = defaultdict(lambda: {})
-
-            print("Length : ", len(page))
-            for message in page:
+            for message in messages:
                 message_data = {
                     "id": message.id,
                     "message": message.message,
@@ -319,18 +320,21 @@ class MessageView(APIView):
                     "room_id": conversation_id,
                     "created_at": message.created_at,
                 }
-                date = message.date.strftime("%Y-%m-%d")
-                if date not in grouped_data:
-                    grouped_data[date] = []
-                grouped_data[date].append(message_data)
+                message_response.append(message_data)
+                # date = message.date.strftime("%Y-%m-%d")
+                # if date not in grouped_data:
+                #     grouped_data[date] = []
+                # grouped_data[date].append(message_data)
 
             return json_response(
                 status_code=status.HTTP_200_OK,
                 result={
-                    "rows": grouped_data,
-                    "total_pages": paginator.num_pages,
-                    "total_items": paginator.count,
-                    "current_page": page.number,
+                    "rows": message_response,
+                    "timestamp": timestamp,
+                    "page_size": page_size,
+                    # "total_pages": paginator.num_pages,
+                    # "total_items": paginator.count,
+                    # "current_page": page.number,
                 },
                 message="Messages list fetched successfully",
             )
