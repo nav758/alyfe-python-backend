@@ -298,8 +298,7 @@ class MessageView(APIView):
                     )
                 )
                 .annotate(date=TruncDate("created_at"))
-            )[:page_size]
-            print("***********************",messages)
+            )[:page_size][::-1]
 
             # grouped_data = defaultdict(lambda: {})
             message_response = []
