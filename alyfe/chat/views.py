@@ -59,8 +59,7 @@ class ChatRoomView(APIView):
             )
 
             if len(conversations) > 0:
-                response_data = {
-                    "chatrooms": [
+                response_data = [
                         {
                             "id": conversation.id,
                             "participants": (
@@ -90,7 +89,7 @@ class ChatRoomView(APIView):
                         }
                         for conversation in conversations
                     ]
-                }
+                
                 return json_response(
                     status_code=status.HTTP_200_OK,
                     result=response_data,
@@ -506,7 +505,7 @@ class ChatMembersView(APIView):
             combined_queryset_response = [
                 relation
                 for relation in combined_queryset
-                if ChatRoom.objects.filter(participants=relation.sender_id)
+                if not ChatRoom.objects.filter(participants=relation.sender_id)
                 .filter(participants=relation.receiver_id)
                 .exists()
             ]
