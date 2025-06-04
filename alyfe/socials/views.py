@@ -32,6 +32,13 @@ from django.conf import settings
 import os
 import tempfile
 import ffmpeg
+import threading
+
+def threaded_thumbnail_and_update(message_id, video_url):
+    thumbnail_url = thumbnail(video_url)
+    if thumbnail_url:
+        from .models import Messages
+        Messages.objects.filter(id=message_id).update(thumbnail_url=thumbnail_url)
 
 
 
@@ -1400,13 +1407,13 @@ class MessageView(APIView):
                 thumbnail_url = None
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
-                if message_type == MESSAGE_TYPE.POST and media_url and len(media_url) > 0:
-                    video_url = next(
-                        (item for item in media_url if item["extension"] == "mov"), None
-                    )
-                    print("video_url", video_url)
-                    thumbnail_url = thumbnail(video_url.get("media_url"))
-                    print("thumbnail_url", thumbnail_url)
+                # if message_type == MESSAGE_TYPE.POST and media_url and len(media_url) > 0:
+                #     video_url = next(
+                #         (item for item in media_url if item["extension"] == "mov"), None
+                #     )
+                #     print("video_url", video_url)
+                #     thumbnail_url = thumbnail(video_url.get("media_url"))
+                #     print("thumbnail_url", thumbnail_url)
 
                 message_data = {
                     "sender_id": user.id,
@@ -1423,13 +1430,7 @@ class MessageView(APIView):
                     "thumbnail_url": thumbnail_url if thumbnail_url else None,
                 }
 
-                # if not message_receivers:
-                #     return json_response(
-                #         success=False,
-                #         status_code=status.HTTP_400_BAD_REQUEST,
-                #         message="message_receivers is required and cannot be empty",
-                #         error="message_receivers must contain at least one receiver",
-                #     )
+                
 
                 if message_receivers:
                     for receiver in message_receivers:
@@ -1474,6 +1475,14 @@ class MessageView(APIView):
                     message_serializer.save()
 
                     message_id = message_serializer.data.get("id")
+                    if message_type == MESSAGE_TYPE.POST:
+                        if media_url and len(media_url) > 0:
+                            video_item = next((item for item in media_url if item["extension"] == "mov"), None)
+                            if video_item:
+                                threading.Thread(
+                                    target=threaded_thumbnail_and_update,
+                                    args=(message_id, video_item.get("media_url"))
+                                ).start()
 
                     if message_receivers:
 
@@ -1525,7 +1534,10 @@ class MessageView(APIView):
                                     for device in user_device:
                                         device_token = device.device_token
                                         message = body
-                                        run_notification(device_token, message)
+                                        threading.Thread(
+                                            target=run_notification,
+                                            args=(device_token, message)
+                                        ).start()
                                 except:
                                     pass
 
@@ -2665,23 +2677,7 @@ class TestMessageView(APIView):
                 scheduled_dt = parser.parse(scheduled_date_time)
                 if scheduled_dt <= timezone.now():
                     notification_sent = True
-                if message_type == MESSAGE_TYPE.POST:
-                    video_url = next(
-                        (item for item in media_url if item["extension"] == "mov"), None
-                    )
-                    print("video_url", video_url)
-                    thumbnail_url = thumbnail(video_url.get("media_url"))
-                    print("thumbnail_url", thumbnail_url)
-                    # for media in media_url:
-                    #     if media.get("extension") == "mov":
-                    #         media["thumbnail_url"] = thumbnail_url
-                    print("Updated : ", media_url)
-                    return json_response(
-                        success=True,
-                        status_code=status.HTTP_200_OK,
-                        message="Message created successfully",
-                        result=media_url,
-                    )
+                
 
                 message_data = {
                     "sender_id": user.id,
@@ -2695,7 +2691,7 @@ class TestMessageView(APIView):
                     "music_track": music_track,
                     "is_downloadable": is_downloadable,
                     "notification_sent": notification_sent,
-                    "thumbnail_url": thumbnail_url if thumbnail_url else None,
+                    "thumbnail_url": None,
                 }
 
                 # if not message_receivers:
@@ -2749,6 +2745,15 @@ class TestMessageView(APIView):
                     message_serializer.save()
 
                     message_id = message_serializer.data.get("id")
+                    
+                    if message_type == MESSAGE_TYPE.POST:
+                        video_item = next((item for item in media_url if item["extension"] == "mov"), None)
+                        if video_item:
+                            threading.Thread(
+                                target=threaded_thumbnail_and_update,
+                                args=(message_id, video_item.get("media_url"))
+                            ).start()
+                            
 
                     if message_receivers:
 
@@ -2800,7 +2805,10 @@ class TestMessageView(APIView):
                                     for device in user_device:
                                         device_token = device.device_token
                                         message = body
-                                        run_notification(device_token, message)
+                                        threading.Thread(
+                                            target=run_notification,
+                                            args=(device_token, message)
+                                        ).start()
                                 except:
                                     pass
 
