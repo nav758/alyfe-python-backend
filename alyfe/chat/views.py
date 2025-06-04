@@ -26,7 +26,7 @@ from django.core.paginator import Paginator, EmptyPage
 from socials.models import FamilyMember
 from socials.serializers import FamilyMemberSerializer
 from utils.constantsMessages import UserErrorConst, ErrorConst, SocialConst
-from django.utils import timezone
+from datetime import datetime, timezone
 from dateutil import parser
 
 
@@ -253,10 +253,12 @@ class MessageView(APIView):
         try:
             user = request.cur_user
             conversation_id = request.query_params.get("conversation_id", None)
-            timestamp = request.query_params.get("timestamp", str(timezone.now()))
-            if timestamp == "":
-                timestamp = str(timezone.now())
-            timestamp = parser.parse(timestamp)
+            timestamp = request.query_params.get("timestamp", None)
+            if timestamp is None or timestamp == "":
+                timestamp = datetime.now(timezone.utc)
+            else:
+                timestamp = parser.isoparse(timestamp)
+            # print(timestamp)
             page_size = int(request.query_params.get("page_size", 20))
 
             if conversation_id is None:
@@ -287,7 +289,7 @@ class MessageView(APIView):
                 )
 
             messages = (
-                ChatMessage.objects.filter(room=conversation_id, created_at__lte=timestamp)
+                ChatMessage.objects.filter(room=conversation_id, created_at__lt=timestamp)
                 .select_related("sender", "room")
                 .order_by("-created_at")
                 .prefetch_related(
@@ -298,7 +300,9 @@ class MessageView(APIView):
                     )
                 )
                 .annotate(date=TruncDate("created_at"))
-            )[:page_size][::-1]
+            )
+            print("MEssages : ",messages)
+            messages = messages[:page_size][::-1]
 
             # grouped_data = defaultdict(lambda: {})
             message_response = []
