@@ -1498,6 +1498,7 @@ class UserDetailView(APIView):
             try:
                 FamilyMember.objects.filter(receiver_mail=user_to_delete.email).delete()
                 FamilyMember.objects.filter(sender_id=user_to_delete.id).delete()
+                Notifications.objects.filter(user_email=user_to_delete.email).delete()
             except Exception as e:
                 pass
             # Delete associated session records
