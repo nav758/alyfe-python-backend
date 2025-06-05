@@ -131,7 +131,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         user_ids = text_data_json.get('user_ids', [])
         chatroom_id = text_data_json.get('room_id', None)
         event_type = text_data_json.get('type', None)
-        action = text_data_json.get('action')
+        # action = text_data_json.get('action')
         typing = text_data_json.get('typing', None)
         # receive acknowledgement of message from receiver
 
@@ -185,8 +185,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         self.room_group_name = f"chat_{chatroom_id}"
         receivers_ids = [id for id in user_ids if id != str(self.user.id)]
         # Use this when user open particular chat so activate that user on particular chat 
-        if action in ['open_room', 'close_room']:
-            await self.handle_room_open_close(action, room_id=chatroom_id, receivers_ids=receivers_ids)  
+        if event_type in ['open_room', 'close_room']:
+            await self.handle_room_open_close(event_type, room_id=chatroom_id, receivers_ids=receivers_ids)  
 
         elif typing == True or typing == False:
             await asyncio.gather(*[
@@ -235,8 +235,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'user': event['user'],
         }))
 
-    async def handle_room_open_close(self, action, room_id, receivers_ids):
-        if action == "open_room":
+    async def handle_room_open_close(self, event_type, room_id, receivers_ids):
+        if event_type == "open_room":
             room = await database_sync_to_async(ChatRoom.objects.filter)(id=room_id)
             is_read = await self.handle_message_status(status="read", rooms=room, user_id=self.user.id)
             print("Read : ", receivers_ids)
@@ -254,7 +254,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     for id in receivers_ids
                 ], return_exceptions=True)
             return
-        elif action == "close_room":
+        elif event_type == "close_room":
             return
         
     async def update_message_status(self, event):

@@ -87,6 +87,9 @@ class ChatRoomView(APIView):
                                 if conversation.last_message
                                 else None
                             ),
+                            "unread_messages": MessageDeliveryStatus.objects.filter(
+                                message__room__id=conversation.id, message__sender_id = user_id, read_at__isnull = True
+                            ).count(),
                             "created_at": conversation.created_at,
                         }
                         for conversation in conversations
