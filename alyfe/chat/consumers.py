@@ -3,7 +3,8 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 import json
 from channels.db import database_sync_to_async
 from chat.models import ChatRoom, MessageDeliveryStatus, MessageMedia
-from users.models import User
+from utils.utilities import send_apns_notification
+from users.models import User, UserDevice
 import httpx
 import time
 from django.core.cache import cache
@@ -303,20 +304,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
         message_response = await self.send_message(message_data)
         print("Message : ",message_response)
 
-        # Generate temporary id for messages and delete them by using temp_id if message api fails otherwise don't touch anything
-        temp_id = str(uuid.uuid4())
         # Send message here before api response and if response is False call delete_message event otherwise don't touch anything
         if message_response['success']:
             # print("Message : ",message_response['result'])
-            message_media = await database_sync_to_async(lambda: list(MessageMedia.objects.filter(message_id=message_response['result']['id'])))()
-            message_media = [
-                {
-                    'id': str(media.id),
-                    'media_url': media.media_url,
-                    'media_type': media.media_type,
-                }
-                for media in message_media
-            ]
+            # message_media = await database_sync_to_async(lambda: list(MessageMedia.objects.filter(message_id=message_response['result']['id'])))()
+            # message_media = [
+            #     {
+            #         'id': str(media.id),
+            #         'media_url': media.media_url,
+            #         'media_type': media.media_type,
+            #     }
+            #     for media in message_media
+            # ]
             # Don't send message and notification to that user who block you
             # Currently i broadcast the message means block user also get message in socket but i have to correct this
             await self.channel_layer.group_send(
@@ -326,8 +325,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'message': message,
                     'message_id': message_response['result']['id'],
                     'message_type': message_type,
-                    'media_type': media_type,
-                    'message_media': message_media,
+                    # 'media_type': media_type,
+                    # 'message_media': message_media,
                     'sender' : self.user,
                     'created_at': message_response['result']['created_at'],
                     'room_id': chatroom_id,
@@ -381,36 +380,39 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
 
     async def handle_message_notification(self, sender_id, receiver_id):
-        # print("Sending notification......................")
-        await asyncio.sleep(2)
-        # print("Fetching messages from db......................")
-        # send notification to not delivered and not read message by receiver
-        # blocked_senders = await database_sync_to_async(
-        #     lambda: list(
-        #         BlockList.objects.filter(blocked=sender_id, blocker=receiver_id).values_list('blocker_id', flat=True)
-        #     )
-        # )()
-        # print(blocked_senders)
+        await asyncio.sleep(3)
         message_list = await database_sync_to_async(
             lambda: list(
                 MessageDeliveryStatus.objects.select_related("user").filter(
-                   Q(user__id=receiver_id) & Q(read_at__isnull=True) & Q(delivered_at__isnull=True)
+                   Q(user__id=receiver_id) & Q(read_at__isnull=True)
                 )
-                # .exclude(user__in=blocked_senders)
             )
         )()
         if not message_list:
             return
 
-        # print("Sended notification......................")
-        # if len(message_list) > 0:
-        await self.channel_layer.group_send(
-            f"user_{receiver_id}",
-            {
-                'type': 'send_message_notification',
-                'sender': sender_id,
-            }
-        )
+        body = f"{self.user.fullname} has sent you a message"
+
+        # Send push notification to all devices of the receiver
+        try:
+            # user_devices = UserDevice.objects.filter(user_id=receiver_id)
+            user_devices = await database_sync_to_async(
+                lambda: list(
+                    UserDevice.objects.filter(user_id=receiver_id)
+                )
+            )()
+            for device in user_devices:
+                await self.run_notification(device.device_token, body)
+                print(f"Chat message notification sent to {receiver_id}")
+        except Exception as e:
+            print(f"Push notification failed for user {receiver_id}: {str(e)}")
+
+    async def run_notification(self, device_token, message):
+        try:
+            await send_apns_notification(device_token, message)
+        except Exception as e:
+            print(f"Error running notification: {e}")
+
         
     async def send_message_notification(self, event):
         await self.send(text_data=json.dumps({
