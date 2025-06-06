@@ -20,6 +20,7 @@ from subscription_app.models import Subscriptions
 from users.models import Guardians
 from dateutil import parser
 from django.utils import timezone
+from chat.models import ChatRoom
 
 # from pushjack import APNSClient
 # from pushjack import APNSMessage
@@ -1093,6 +1094,12 @@ class MemberByIdView(APIView):
                         ).delete()
                     except Guardians.DoesNotExist:
                         pass
+
+                    try:
+                        ChatRoom.objects.filter(participants=user.id).filter(participants=receiver_id).delete()
+                    except ChatRoom.DoesNotExist:
+                        pass
+
                 except User.DoesNotExist:
                     receiver_id = None
             else:
@@ -1128,6 +1135,12 @@ class MemberByIdView(APIView):
                     ).delete()
                 except Guardians.DoesNotExist:
                     pass
+
+                try:
+                    ChatRoom.objects.filter(participants=user.id).filter(participants=receiver_id).delete()
+                except ChatRoom.DoesNotExist:
+                    pass
+
             return json_response(
                 success=True,
                 status_code=status.HTTP_200_OK,
