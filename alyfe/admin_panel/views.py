@@ -653,53 +653,52 @@ class MessageDetailView(APIView):
             )
 
 
-class UserDeleteView(APIView):
+# class UserDeleteView(APIView):
 
-    def delete(self, request):
-        try:
-            id = request.query_params.get("id")
-            if not id:
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    message="User ID is required",
-                    result={},
-                )
+#     def delete(self, request):
+#         try:
+#             id = request.query_params.get("id")
+#             if not id:
+#                 return json_response(
+#                     status_code=status.HTTP_400_BAD_REQUEST,
+#                     success=False,
+#                     message="User ID is required",
+#                     result={},
+#                 )
                 
             
 
-            user = User.objects.get(id=id)
-            notification = Notifications.objects.filter(user_email = user.email)
-            if not notification:
-                print("No notification found")
-            print(notification)
-            notification.delete()
-            gyfjyfnuy
-            user.delete()
+#             user = User.objects.get(id=id)
+#             notification = Notifications.objects.filter(user_email = user.email)
+#             if not notification:
+#                 print("No notification found")
+#             print(notification)
+#             notification.delete()
+#             user.delete()
 
-            return json_response(
-                status_code=status.HTTP_200_OK,
-                success=True,
-                result={},
-                message="User deleted successfully",
-            )
+#             return json_response(
+#                 status_code=status.HTTP_200_OK,
+#                 success=True,
+#                 result={},
+#                 message="User deleted successfully",
+#             )
 
-        except User.DoesNotExist:
-            return json_response(
-                status_code=status.HTTP_404_NOT_FOUND,
-                success=False,
-                message="User not found",
-                result={},
-            )
+#         except User.DoesNotExist:
+#             return json_response(
+#                 status_code=status.HTTP_404_NOT_FOUND,
+#                 success=False,
+#                 message="User not found",
+#                 result={},
+#             )
 
-        except Exception as e:
-            return json_response(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                success=False,
-                message="Something went wrong",
-                error=str(e) if e else "Unknown error",
-                result={},
-            )
+#         except Exception as e:
+#             return json_response(
+#                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#                 success=False,
+#                 message="Something went wrong",
+#                 error=str(e) if e else "Unknown error",
+#                 result={},
+#             )
 
 
 class PaymentsLogView(APIView):

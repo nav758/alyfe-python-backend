@@ -2556,12 +2556,13 @@ def thumbnail(video_url):
             .run(overwrite_output=True)
         )
     except Exception as e:
-        return json_response(
-            success=False,
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            message="Failed to convert MOV to MP4",
-            error=str(e),
-        )
+        print(f"Error converting MOV to MP4: {e}")
+        if os.path.exists(tmp_file_path):
+            os.remove(tmp_file_path)
+        if os.path.exists(mp4_target_path):
+            os.remove(mp4_target_path)
+        print("Failed to convert MOV to MP4")
+        return None
 
     # Optionally, remove the temp MOV file
     if os.path.exists(tmp_file_path):
@@ -2576,6 +2577,7 @@ def thumbnail(video_url):
         duration = float(probe["format"]["duration"])
     except Exception:
         duration = None
+        return None
 
     # Generate thumbnail using ffmpeg-python
     thumbnail_path = os.path.splitext(mp4_target_path)[0] + "_thumbnail.jpg"

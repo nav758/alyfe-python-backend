@@ -50,6 +50,7 @@ import logging
 from utils.template import *
 from django.db.models import Q
 
+
 load_dotenv()
 
 # Configure logging
@@ -72,6 +73,7 @@ def send_sms(to_phone_number, message):
 
     # Initialize Twilio Client
     client = Client(account_sid, auth_token)
+    print("client", client)
 
     try:
         message = client.messages.create(
@@ -785,17 +787,18 @@ class MobileLoginView(APIView):
             # Set expiry time to 2 minutes from now
             expires_at = timezone.now() + timezone.timedelta(minutes=5)
 
+            # Delete any existing OTPRequests for this user and type before creating a new one
+            OTPRequests.objects.filter(user_id=user).delete()
+
             # Save the OTP in the database
-            OTPRequests.objects.update_or_create(
+            OTPRequests.objects.create(
                 user_id=user,
-                defaults={
-                    "otp": otp,
-                    "otp_type": "phone_verification",
-                    "delivery_method": "sms",
-                    "is_used": False,
-                    "expires_at": expires_at,
-                    "updated_at": timezone.now(),
-                },
+                otp=otp,
+                otp_type="phone_verification",
+                delivery_method="sms",
+                is_used=False,
+                expires_at=expires_at,
+                updated_at=timezone.now(),
             )
 
             phone_no = f"{country_code}{phone_no}"
@@ -855,7 +858,6 @@ class OTPVerificationForMobileLoginView(APIView):
             print("Phone No : ", phone_no)
         except Exception as e:
             return json_response(
-                status_code=status.HTTP_401_UNAUTHORIZED,
                 success=False,
                 result={},
                 message="Invalid token",
@@ -1071,16 +1073,18 @@ class GenerateOTPView(APIView):
         # Set expiry time to 2 minutes from now
         expires_at = timezone.now() + timezone.timedelta(minutes=5)
 
+        # Delete any existing OTPRequests for this user and type before creating a new one
+        OTPRequests.objects.filter(user_id=user).delete()
+
         # Save the OTP in the database
-        OTPRequests.objects.update_or_create(
+        OTPRequests.objects.create(
             user_id=user,
-            defaults={
-                "otp": otp,
-                "otp_type": otp_type,
-                "delivery_method": delivery_method,
-                "is_used": False,
-                "expires_at": expires_at,
-            },
+            otp=otp,
+            otp_type="phone_verification",
+            delivery_method="sms",
+            is_used=False,
+            expires_at=expires_at,
+            updated_at=timezone.now(),
         )
 
         # Send the OTP via email or SMS
