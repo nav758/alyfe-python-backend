@@ -1355,10 +1355,10 @@ class UserDetailView(APIView):
     def put(Self, request):
         try:
             data = request.data
-            fullname = data.get("fullname")
-            phone_no = data.get("phone_no")
-            profile_pic_url = data.get("profile_pic_url")
-            country_code = data.get("country_code")
+            fullname = data.get("fullname" , None)
+            phone_no = data.get("phone_no", None)
+            profile_pic_url = data.get("profile_pic_url", None)
+            country_code = data.get("country_code", None)
 
             current_user = request.cur_user
             try:
@@ -1371,41 +1371,37 @@ class UserDetailView(APIView):
                     message=UserErrorConst.INVALID_USER_CONST,
                     error=str(e),
                 )
-
-            if not CheckValidations.validate_phone(phone_no):
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message="Invalid phone number",
-                    error="Invalid phone number",
-                )
             
-            if User.objects.filter(phone_no=phone_no).exclude(id=user.id).exists():
-                return json_response(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    success=False,
-                    result={},
-                    message="This phone number is already used by another account",
-                    error="Phone number already in use",
+            if phone_no:
+                if not CheckValidations.validate_phone(phone_no):
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="Invalid phone number",
+                        error="Invalid phone number",
+                    )
+            
+                if User.objects.filter(phone_no=phone_no).exclude(id=user.id).exists():
+                    return json_response(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        success=False,
+                        result={},
+                        message="This phone number is already used by another account",
+                        error="Phone number already in use",
                 )
-            if user.phone_no == phone_no:
-                user_data = {
-                "fullname": fullname,
-                "phone_no": phone_no,
-                "country_code": country_code,
-                "is_phone_verified": True,
-                "profile_pic_url": profile_pic_url,
+                if not (user.phone_no == phone_no and user.is_phone_verified == True):
+                    user.phone_no = phone_no
+                    user.is_phone_verified = False
+                    user.save()
+                    
+            user_data = {
+                "fullname": fullname if fullname else user.fullname,
+                "phone_no": phone_no if phone_no else user.phone_no,
+                "profile_pic_url": profile_pic_url if profile_pic_url else user.profile_pic_url,
+                "country_code": country_code if country_code else user.country_code,
             }
-            else:
-                user_data = {
-                                "fullname": fullname,
-                                "phone_no": phone_no,
-                                "country_code": country_code,
-                                "is_phone_verified": False,
-                                "profile_pic_url": profile_pic_url,
-                            }
-            
+
             serialize_user = UsersSerializer(user, data=user_data)
             if serialize_user.is_valid():
                 serialize_user.save()
@@ -1422,7 +1418,6 @@ class UserDetailView(APIView):
                     "id": serialize_user_data.get("id"),
                     "fullname": serialize_user_data.get("fullname"),
                     "mobile_no": serialize_user_data.get("phone_no"),
-                    "username": serialize_user_data.get("username"),
                     "country_code": serialize_user_data.get("country_code"),
                     "is_private": serialize_user_data.get("is_private"),
                     "profile_pic_url": serialize_user_data.get("profile_pic_url"),
