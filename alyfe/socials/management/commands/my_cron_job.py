@@ -60,3 +60,4 @@ class Command(BaseCommand):
 
 # 59 * * * * /home/user/alyfe12-3/alyfe-python-backend/venv/bin/python /home/user/alyfe12-3/alyfe-python-backend/alyfe/manage.py my_cron_job
 # 59 * * * * /home/ubuntu/alyfe-python-backend/venv/bin/python /home/ubuntu/alyfe-python-backend/alyfe/manage.py my_cron_job
+# 59 * * * * /home/user/Desktop/alyfe-python-backend/venv/bin/python /home/user/Desktop/alyfe-python-backend/alyfe/manage.py my_cron_job
