@@ -1370,7 +1370,7 @@ class MessageView(APIView):
                     .first()
                 )
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
-                if messages_count >= 3 and (
+                if messages_count >= 15 and (
                     (subscription is not None and subscription.status != "active")
                     or subscription is None
                 ):

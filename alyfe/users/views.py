@@ -268,7 +268,7 @@ class UserRegisterView(APIView):
                     messages_count = Messages.objects.filter(sender_id=user.id).count()
                     subscription_required_for_message_creation = False
 
-                    if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                    if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                         subscription_required_for_message_creation = True
 
                     add_recevier_id_in_family_member(user.email, user)
@@ -459,7 +459,7 @@ class UserLoginView(APIView):
                 subscription_data = SubscriptionsSerializer(subscription).data if subscription else None
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
                 subscription_required_for_message_creation = False
-                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                     subscription_required_for_message_creation = True
 
                 # Prepare response
@@ -692,7 +692,7 @@ class SocialLoginView(APIView):
                 messages_count = Messages.objects.filter(sender_id=user_data.id).count()
                 subscription_required_for_message_creation = False
 
-                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                     subscription_required_for_message_creation = True
 
                 response_data = {
@@ -900,7 +900,7 @@ class OTPVerificationForMobileLoginView(APIView):
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
                 subscription_required_for_message_creation = False
 
-                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                     subscription_required_for_message_creation = True
 
                 response_data = {
@@ -989,7 +989,7 @@ class OTPVerificationForMobileLoginView(APIView):
             messages_count = Messages.objects.filter(sender_id=user.id).count()
             subscription_required_for_message_creation = False
 
-            if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+            if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                 subscription_required_for_message_creation = True
 
             response_data = {
@@ -1310,7 +1310,7 @@ class UserDetailView(APIView):
             messages_count = Messages.objects.filter(sender_id=user.id).count()
             subscription_required_for_message_creation = False
 
-            if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+            if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                 subscription_required_for_message_creation = True
             response_data = {
                 "id": user.id,
@@ -1412,7 +1412,7 @@ class UserDetailView(APIView):
                 messages_count = Messages.objects.filter(sender_id=user.id).count()
                 subscription_required_for_message_creation = False
 
-                if messages_count >= 3 and ((subscription is not None and subscription.status != "active") or subscription is None):
+                if messages_count >= 15 and ((subscription is not None and subscription.status != "active") or subscription is None):
                     subscription_required_for_message_creation = True
                 response_data = {
                     "id": serialize_user_data.get("id"),
