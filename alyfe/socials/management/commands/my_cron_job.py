@@ -33,7 +33,7 @@ class Command(BaseCommand):
 
             user_device = UserDevice.objects.filter(user_id__in=receiver_ids)
 
-            body = "Great news! The message has been unlocked for you. Tap to view now."
+            body = "Great news! Your message is now unlocked and ready to view."
 
             for receiver in receiver_ids:
                 notification_data = {
