@@ -15,7 +15,7 @@ def custom_exception_handler(exc, context):
             status_code=status.HTTP_403_FORBIDDEN,
             success=False,
             result={},
-            message="Permission not granted",
+            message=str(exc),
             error=str(exc),
         )
     

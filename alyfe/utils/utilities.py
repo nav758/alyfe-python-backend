@@ -131,7 +131,7 @@ async def send_apns_notification(device_token, message):
             key_id=os.getenv('KEY_ID'),
             team_id=os.getenv('TEAM_ID'),
             topic=os.getenv('BUNDLE_ID'),
-            use_sandbox=True  # Set to False for production
+            use_sandbox=False  # Set to False for production
         )
 
         print("APNs client initialized successfully.")
