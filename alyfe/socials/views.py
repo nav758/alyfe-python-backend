@@ -2591,7 +2591,6 @@ def thumbnail(video_url):
             .output(thumbnail_path, vframes=1)
             .run(overwrite_output=True)
         )
-
         # Upload thumbnail to S3
         s3.upload_file(
             thumbnail_path,
