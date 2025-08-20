@@ -2537,9 +2537,12 @@ def thumbnail(video_url):
         region_name=os.getenv("AWS_S3_REGION_NAME"),
     )
     bucket_name = os.getenv("AWS_STORAGE_BUCKET_NAME")
-    AWS_custom_domain = os.getenv("AWS_S3_CUSTOM_DOMAIN")
+    # AWS_custom_domain = os.getenv("AWS_S3_CUSTOM_DOMAIN")
 
-    s3_key = video_url.split(AWS_custom_domain)[1]
+    # s3_key = video_url.split(AWS_custom_domain)[1]
+    from urllib.parse import urlparse
+    parsed = urlparse(video_url)
+    s3_key = parsed.path.lstrip('/')
 
     # Download to a temp file first
     with tempfile.NamedTemporaryFile(delete=False, suffix=".mov") as tmp_file:
